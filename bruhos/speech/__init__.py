@@ -20,6 +20,24 @@ class SpeechConfig:
     def __post_init__(self) -> None:
         if self.language != "en" and not self.allow_non_english:
             raise ValueError(f"bruhOS is English-first; language={self.language!r} needs allow_non_english=True")
+        if isinstance(self.tts_voice, str) and not self.allow_non_english:
+            # The voice is the other half of the English-first gate: language="fr"
+            # is refused above, so tts_voice="fr" must not slip a non-English
+            # voice past it. Only code-form voices (fr, fr-fr, cmn, mb-fr1,
+            # gmw/fr) are checked; named voices (default, klatt) pass through.
+            voice = self.tts_voice.strip().lower()
+            if "/" in voice:
+                voice = voice.rsplit("/", 1)[1]
+            if voice.startswith("mb-"):
+                voice = voice[3:]
+            primary = voice
+            for sep in "-_+/: ":
+                primary = primary.split(sep, 1)[0]
+            primary = primary.rstrip("0123456789")
+            if primary.isalpha() and 2 <= len(primary) <= 3 and primary not in ("en", "us", "uk", "gb"):
+                raise ValueError(
+                    f"bruhOS is English-first; tts_voice={self.tts_voice!r} needs allow_non_english=True"
+                )
 
 
 class ASR(ABC):
