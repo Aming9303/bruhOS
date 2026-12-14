@@ -1,5 +1,7 @@
+import os
 import threading
 import time
+from datetime import UTC, datetime
 
 from bruhos.brain.adapters.rules import RulesPlanner
 from bruhos.brain.base import Planner
@@ -93,3 +95,21 @@ def test_failed_sink_does_not_crash():
 def test_out_of_scope_instruction_has_no_plan():
     ep = Runtime(SimBody(), RulesPlanner()).run("Do a backflip.")
     assert not ep.success and ep.end_reason == "no plan for instruction"
+
+
+def test_episode_id_timestamp_is_utc_not_local():
+    # UTC+7 host: a local-time prefix would be 7 hours ahead of started_at.
+    old_tz = os.environ.get("TZ")
+    os.environ["TZ"] = "Asia/Jakarta"
+    time.tzset()
+    try:
+        ep = Runtime(SimBody(), RulesPlanner()).run("Wave hello.")
+    finally:
+        if old_tz is None:
+            os.environ.pop("TZ", None)
+        else:
+            os.environ["TZ"] = old_tz
+        time.tzset()
+    prefix = ep.episode_id.split("-")[0]
+    parsed = datetime.strptime(prefix, "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC).timestamp()
+    assert parsed == int(ep.started_at)
