@@ -12,7 +12,7 @@ from bruhos.schemas import Detection, Imu, LineReading, Observation
 
 FORWARD_M = 0.05
 TURN_DEG = 15.0
-FOV_DEG = 35.0
+FOV_DEG = 31.0  # half of the camera's 62 deg horizontal FOV (tabletop_task.toml)
 RANGE_M = 2.5
 STEP_S = 0.4
 GRAB_REACH_M = 0.12
