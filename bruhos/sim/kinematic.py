@@ -19,6 +19,7 @@ GRAB_REACH_M = 0.12
 GRAB_CONE_DEG = 20.0
 DROP_REACH_M = 0.18
 KICK_REACH_M = 0.15
+COLLISION_RADIUS_M = 0.04  # solid footprint of a tabletop object around its centre
 LOCOMOTION = {"forward", "turn_left", "turn_right", "kick_left", "kick_right"}
 
 
@@ -131,8 +132,24 @@ class SimBody(Body):
     def _p_forward(self) -> bool:
         w = self.world
         r = math.radians(w.heading_deg)
-        w.x += FORWARD_M * math.cos(r)
-        w.y += FORWARD_M * math.sin(r)
+        nx, ny = w.x + FORWARD_M * math.cos(r), w.y + FORWARD_M * math.sin(r)
+        for o in w.objects:
+            if o.in_box or o is w.holding:
+                continue
+            # Block a step whose segment enters a solid object's footprint, not
+            # just one landing inside it (a 0.05 m step would tunnel through an
+            # object 0.025 m ahead). Already inside the footprint (e.g. an
+            # object dropped at the robot's feet by a fall) may step out.
+            if (math.hypot(o.x - w.x, o.y - w.y) < COLLISION_RADIUS_M
+                    and (o.x - w.x) * (nx - w.x) + (o.y - w.y) * (ny - w.y) <= 0):
+                continue
+            # Closest point on the step segment to the object centre.
+            t = max(0.0, min(1.0, ((o.x - w.x) * (nx - w.x) + (o.y - w.y) * (ny - w.y))
+                             / FORWARD_M ** 2))
+            cx, cy = w.x + t * (nx - w.x), w.y + t * (ny - w.y)
+            if math.hypot(o.x - cx, o.y - cy) < COLLISION_RADIUS_M:
+                return False
+        w.x, w.y = nx, ny
         w.line_m = max(0.0, w.line_m - FORWARD_M)
         if w.holding:
             w.holding.x, w.holding.y = w.x, w.y
