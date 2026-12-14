@@ -49,10 +49,13 @@ class Runtime:
 
     # ---- episode ----
     def run(self, instruction: str) -> Episode:
+        started_at = time.time()
         ep = Episode(
-            episode_id=time.strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:6],
+            # UTC (marked Z), derived from started_at: a local-time prefix is ambiguous
+            # across timezones/DST and makes trace directories sort out of order.
+            episode_id=time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(started_at)) + "-" + uuid.uuid4().hex[:6],
             instruction=instruction, brain=self.brain.name, body=self.body.name,
-            started_at=time.time(), skillpack_hash=catalog_hash(), brain_version=self.brain.version,
+            started_at=started_at, skillpack_hash=catalog_hash(), brain_version=self.brain.version,
         )
         try:
             self._run(ep)
