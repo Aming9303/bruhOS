@@ -44,3 +44,19 @@ def test_shipped_configs_are_english(cfg):
         speech = tomllib.load(f)["speech"]
     SpeechConfig(**speech)
     assert speech["language"] == "en"
+
+
+def test_check_rejects_malformed_expectations():
+    # "success:wave" used to pass on success alone (the ":wave" was ignored),
+    # so a typo'd expectation could pass a prompt it never actually asserted.
+    from bruhos.eval.runner import check
+    from bruhos.schemas import Episode
+    from bruhos.sim.kinematic import World
+
+    ep = Episode("e1", "Wave hello.", "rules", "sim", 0.0, success=True, end_reason="stopped")
+    world = World.tabletop()
+    assert check("success", ep, world)
+    assert check("stopped", ep, world)
+    for bad in ("success:wave", "stopped:now", "no_plan:x", "event:", "holding:", "near:", "facing:"):
+        with pytest.raises(ValueError):
+            check(bad, ep, world)
