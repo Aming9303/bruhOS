@@ -54,7 +54,12 @@ class EspeakTTS(TTS):
 
     def say(self, text: str) -> None:
         # Text goes in on stdin: as an argument, text starting with "-" is parsed as an option (e.g. -w <file>).
-        subprocess.run([self.bin, "-v", self.cfg.tts_voice, "--stdin"], input=text.encode(), check=False)
+        result = subprocess.run([self.bin, "-v", self.cfg.tts_voice, "--stdin"],
+                                input=text.encode(), check=False)
+        if result.returncode != 0:
+            raise RuntimeError(
+                f"espeak failed with exit code {result.returncode} "
+                f"(voice {self.cfg.tts_voice!r}); nothing was spoken")
 
 
 class PrintTTS(TTS):
