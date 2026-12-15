@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from bruhos import __version__
-from bruhos._net import is_loopback
+from bruhos._net import is_loopback, validate_port
 from bruhos.trace import load_episode, verify_episode
 
 WEB = Path(__file__).with_name('web')
@@ -88,6 +88,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def serve(root='traces', port=8765):
+    port = validate_port(port, 'dashboard port')
     with ThreadingHTTPServer(('127.0.0.1', port), partial(Handler, root=Path(root))) as server:
         print(f'bruhOS trace console: http://127.0.0.1:{server.server_port}/', flush=True)
         try:
