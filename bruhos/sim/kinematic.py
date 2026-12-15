@@ -47,6 +47,32 @@ class World:
     fell_forward: bool | None = None
     events: list[str] = field(default_factory=list)
 
+    def __post_init__(self) -> None:
+        self.validate()
+
+    def validate(self) -> None:
+        """Reject non-finite pose/line/object geometry instead of simulating it silently.
+
+        A NaN heading makes every detection vanish and poisons x/y with NaN on the
+        first forward step; an infinite or negative ``line_m`` makes the tape
+        endless or silently absent. ``SimBody`` re-validates because eval worlds
+        are mutated with ``setattr`` after construction.
+        """
+        for name in ("x", "y", "heading_deg", "line_m"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, (int, float)) \
+                    or not math.isfinite(value):
+                raise ValueError(f"world {name} must be a finite number, got {value!r}")
+        if self.line_m < 0:
+            raise ValueError(f"world line_m must be >= 0, got {self.line_m!r}")
+        for o in self.objects:
+            for name in ("x", "y"):
+                value = getattr(o, name)
+                if isinstance(value, bool) or not isinstance(value, (int, float)) \
+                        or not math.isfinite(value):
+                    raise ValueError(
+                        f"object {o.name} {name} must be a finite number, got {value!r}")
+
     @classmethod
     def tabletop(cls, line_m: float = 0.0) -> "World":
         """Default scene: red/blue/green blocks, a box and a ball."""
@@ -76,6 +102,7 @@ class SimBody(Body):
     def __init__(self, world: World | None = None, fall_prob: float = 0.0,
                  falls_at: set[int] | None = None, seed: int = 0):
         self.world = world or World.tabletop()
+        self.world.validate()
         self.fall_prob = fall_prob
         self.falls_at = set(falls_at or ())
         self.rng = random.Random(seed)
