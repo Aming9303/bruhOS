@@ -5,7 +5,8 @@ import pytest
 
 from bruhos.brain.adapters.rules import RulesPlanner
 from bruhos.eval import load_prompts, run_eval
-from bruhos.speech import SpeechConfig
+from bruhos import speech
+from bruhos.speech import EspeakTTS, SpeechConfig
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -44,3 +45,29 @@ def test_shipped_configs_are_english(cfg):
         speech = tomllib.load(f)["speech"]
     SpeechConfig(**speech)
     assert speech["language"] == "en"
+
+
+def _espeak(monkeypatch, returncode):
+    monkeypatch.setattr(speech.shutil, "which", lambda name: "/usr/bin/espeak-ng")
+    seen = {}
+
+    def fake_run(argv, input=None, check=False):
+        seen["argv"] = argv
+        return speech.subprocess.CompletedProcess(argv, returncode)
+
+    monkeypatch.setattr(speech.subprocess, "run", fake_run)
+    return EspeakTTS(), seen
+
+
+def test_espeak_failure_is_not_silent(monkeypatch):
+    # A mistyped tts_voice makes espeak exit non-zero; say() must surface that
+    # instead of returning as if the robot had spoken.
+    tts, _seen = _espeak(monkeypatch, returncode=1)
+    with pytest.raises(RuntimeError, match="nothing was spoken"):
+        tts.say("hello")
+
+
+def test_espeak_success_still_speaks(monkeypatch):
+    tts, seen = _espeak(monkeypatch, returncode=0)
+    tts.say("hello")
+    assert seen["argv"][1:] == ["-v", "en-us", "--stdin"]
