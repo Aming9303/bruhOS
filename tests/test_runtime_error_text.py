@@ -32,6 +32,16 @@ def test_huge_rejected_plan_error_is_truncated_in_trace():
     assert ep.end_reason == f"plan rejected: {detail}"
 
 
+def test_rejected_plan_preserves_diagnostics_at_debug_only(caplog):
+    error = ValueError("x" * MAX_ERROR_TEXT + "diagnostic tail")
+    with caplog.at_level("DEBUG", logger="bruhos.runtime.runtime"):
+        ep = Runtime(SimBody(), _Brain(error)).run("hi")
+    assert "diagnostic tail" not in ep.end_reason
+    assert "diagnostic tail" not in ep.steps[0].outcome["detail"]
+    assert [r.levelname for r in caplog.records
+            if r.exc_info and r.exc_info[1] is error] == ["DEBUG"]
+
+
 def test_huge_brain_error_is_truncated_in_end_reason():
     ep = Runtime(SimBody(), _Brain(RuntimeError("y" * 200_000))).run("hi")
     assert len(ep.end_reason) < MAX_ERROR_TEXT + 80

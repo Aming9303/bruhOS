@@ -89,9 +89,11 @@ class Runtime:
                    else self.brain.plan(ep.instruction, obs, CATALOG))
             plan = [validate(c) for c in raw]
         except (SkillError, IntegrationError, ValueError) as e:
+            log.debug("plan rejected", exc_info=True)
+            detail = _error_text(e)
             self._record(ep, "rejected", SkillCall("plan", {"error": type(e).__name__}),
-                         Outcome(Status.REJECTED, _error_text(e)), obs, None)
-            ep.end_reason = f"plan rejected: {_error_text(e)}"
+                         Outcome(Status.REJECTED, detail), obs, None)
+            ep.end_reason = f"plan rejected: {detail}"
             return None
         except Exception as e:
             log.exception("brain failed")
