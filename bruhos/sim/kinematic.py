@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import random
 import threading
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from bruhos.body.base import Body
@@ -74,10 +75,18 @@ class SimBody(Body):
     turn_step_deg = TURN_DEG
 
     def __init__(self, world: World | None = None, fall_prob: float = 0.0,
-                 falls_at: set[int] | None = None, seed: int = 0):
+                 falls_at: Iterable[int] | None = None, seed: int = 0):
         self.world = world or World.tabletop()
         self.fall_prob = fall_prob
-        self.falls_at = set(falls_at or ())
+        self.falls_at: set[int] = set()
+        if falls_at is not None:
+            if isinstance(falls_at, (str, bytes)) or not isinstance(falls_at, Iterable):
+                raise TypeError("falls_at must be an iterable of positive integers")
+            # Validate before deduplication: 1, True and 1.0 compare equal.
+            for step in falls_at:
+                if isinstance(step, bool) or not isinstance(step, int) or step < 1:
+                    raise ValueError("falls_at steps must be positive integers")
+                self.falls_at.add(step)
         self.rng = random.Random(seed)
         self.t = 0.0
         self.frame = 0
