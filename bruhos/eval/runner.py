@@ -27,7 +27,14 @@ def load_prompts(path: str | Path = PROMPTS) -> list[dict[str, Any]]:
 
 
 def check(expect: str, ep: Episode, world: World) -> bool:
-    kind, _, arg = expect.partition(":")
+    kind, sep, arg = expect.partition(":")
+    # A malformed expectation must fail loudly, never pass by ignoring part of
+    # it: "success:wave" used to pass on success alone, and "event:" could
+    # never match, so a typo silently changed what the prompt asserted.
+    if kind in {"event", "holding", "near", "facing"} and not arg:
+        raise ValueError(f"expectation {expect!r} needs an argument after ':'")
+    if kind in {"success", "stopped", "no_plan"} and sep:
+        raise ValueError(f"expectation {expect!r} takes no argument")
     if kind == "event":
         return arg in world.events
     if kind == "holding":
