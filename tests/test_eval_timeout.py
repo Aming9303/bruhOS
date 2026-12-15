@@ -1,3 +1,4 @@
+import threading
 import time
 
 import pytest
@@ -46,6 +47,29 @@ def test_hanging_prompt_times_out_and_eval_continues():
 def test_timeout_none_keeps_direct_path():
     report = run_eval(StopBrain, prompts=PROMPTS[1:], timeout_s=None)
     assert report.results[0].passed
+
+
+def test_late_factory_error_is_isolated_from_next_prompt():
+    release = threading.Event()
+    first = None
+
+    def make_brain():
+        nonlocal first
+        if first is None:
+            first = threading.current_thread()
+            assert release.wait(5)
+            raise RuntimeError("late failure from first prompt")
+        # Ensure the abandoned worker finishes during the second prompt.
+        release.set()
+        first.join(2)
+        assert not first.is_alive()
+        return StopBrain()
+
+    report = run_eval(make_brain, prompts=PROMPTS, timeout_s=0.5)
+    timed_out, stopped = report.results
+    assert timed_out.end_reason == "timeout after 0.5s"
+    assert stopped.text == "stop"
+    assert stopped.passed
 
 
 @pytest.mark.parametrize("bad", [0, -1, float("inf"), float("nan")])

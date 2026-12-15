@@ -131,13 +131,15 @@ def run_eval(make_brain: Callable[[], Planner], fall_prob: float = 0.0, seed: in
         # either (ThreadPoolExecutor workers are non-daemon and joined at exit).
         box: dict[str, Any] = {}
 
-        def _target() -> None:
+        # A timed-out worker may finish after the loop has rebound all three.
+        def _target(i: int, p: dict[str, Any], box: dict[str, Any]) -> None:
             try:
                 box["result"] = _run_prompt(make_brain, fall_prob, seed, i, p)
             except BaseException as e:  # re-raised on the eval thread below
                 box["error"] = e
 
-        worker = threading.Thread(target=_target, name="bruhos-eval", daemon=True)
+        worker = threading.Thread(target=_target, args=(i, p, box),
+                                  name="bruhos-eval", daemon=True)
         worker.start()
         worker.join(timeout_s)
         if worker.is_alive():
