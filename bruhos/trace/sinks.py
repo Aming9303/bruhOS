@@ -107,7 +107,9 @@ class SinkDispatcher:
             for s in self.sinks:
                 try:
                     self.receipts.append((ep.episode_id, s.name, s.emit(ep)))
-                except Exception as e:  # a failing sink must never take down the runtime
+                except BaseException as e:  # a failing sink must never take down the runtime;
+                    # signals land on the main thread, so a BaseException (e.g. a sink
+                    # calling sys.exit()) here is sink failure, not process shutdown
                     log.warning("sink %s failed for %s: %s", s.name, ep.episode_id, e)
                     self.receipts.append((ep.episode_id, s.name, f"error: {e}"))
             self._q.task_done()
