@@ -109,7 +109,12 @@ class SimBody(Body):
             return False
         if primitive in LOCOMOTION:
             self.n_locomotion += 1
-            if self.n_locomotion in self.falls_at or self.rng.random() < self.fall_prob:
+            # Draw the fall roll unconditionally: short-circuiting on a scheduled
+            # fall would shift the RNG stream, so the same seed would give a
+            # different fall direction (and different later rolls) depending on
+            # whether the fall came from falls_at or from fall_prob.
+            roll = self.rng.random()
+            if self.n_locomotion in self.falls_at or roll < self.fall_prob:
                 w.fallen, w.fell_forward = True, self.rng.random() < 0.5
                 w.events.append("fell")
                 if w.holding:
