@@ -21,9 +21,33 @@ NEAR_M = 0.15
 FACING_DEG = 8.0
 
 
+def _validate_prompts(prompts: Any) -> list[dict[str, Any]]:
+    """Reject a malformed imported prompt set before anything runs.
+
+    An empty ``expect`` list would otherwise pass vacuously (``not []``),
+    inflating the reported completion rate, and a bare-string ``expect``
+    would be iterated character by character.
+    """
+    if not isinstance(prompts, list):
+        raise ValueError(f"prompt set must be a list, got {type(prompts).__name__}")
+    for i, prompt in enumerate(prompts):
+        if not isinstance(prompt, dict):
+            raise ValueError(f"prompt {i}: must be a table, got {type(prompt).__name__}")
+        text, expect = prompt.get("text"), prompt.get("expect")
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError(f"prompt {i}: 'text' must be a non-empty string")
+        if (not isinstance(expect, list) or not expect
+                or not all(isinstance(e, str) and e.strip() for e in expect)):
+            raise ValueError(f"prompt {i}: 'expect' must be a non-empty list of strings")
+    return prompts
+
+
 def load_prompts(path: str | Path = PROMPTS) -> list[dict[str, Any]]:
     with open(path, "rb") as f:
-        return tomllib.load(f)["prompt"]
+        data = tomllib.load(f)
+    if "prompt" not in data:
+        raise ValueError(f"{path}: no [[prompt]] entries")
+    return _validate_prompts(data["prompt"])
 
 
 def check(expect: str, ep: Episode, world: World) -> bool:
@@ -94,7 +118,7 @@ class EvalReport:
 def run_eval(make_brain: Callable[[], Planner], fall_prob: float = 0.0, seed: int = 0,
              prompts: list[dict[str, Any]] | None = None) -> EvalReport:
     results = []
-    for i, p in enumerate(prompts or load_prompts()):
+    for i, p in enumerate(_validate_prompts(prompts) if prompts is not None else load_prompts()):
         overrides = dict(p.get("world", {}))
         world = World.tabletop(line_m=overrides.pop("line_m", 0.0))
         for k, v in overrides.items():
