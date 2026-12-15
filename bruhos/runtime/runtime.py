@@ -18,6 +18,20 @@ from bruhos.trace.sinks import SinkDispatcher
 
 log = logging.getLogger(__name__)
 
+# Error text is persisted verbatim in the trace (rejected-step detail and
+# end_reason), served by the dashboard and printed by the CLI. Brain/transport
+# errors can echo the whole untrusted planner response (up to the 4 MiB
+# response cap), so keep only a bounded prefix in the recorded episode; the
+# full exception still reaches the operator log via log.exception below.
+MAX_ERROR_TEXT = 500
+
+
+def _error_text(e: BaseException) -> str:
+    text = str(e)
+    if len(text) <= MAX_ERROR_TEXT:
+        return text
+    return text[:MAX_ERROR_TEXT] + f"… [truncated, {len(text)} chars total]"
+
 
 @dataclass
 class RuntimeConfig:
@@ -76,12 +90,12 @@ class Runtime:
             plan = [validate(c) for c in raw]
         except (SkillError, IntegrationError, ValueError) as e:
             self._record(ep, "rejected", SkillCall("plan", {"error": type(e).__name__}),
-                         Outcome(Status.REJECTED, str(e)), obs, None)
-            ep.end_reason = f"plan rejected: {e}"
+                         Outcome(Status.REJECTED, _error_text(e)), obs, None)
+            ep.end_reason = f"plan rejected: {_error_text(e)}"
             return None
         except Exception as e:
             log.exception("brain failed")
-            ep.end_reason = f"brain error: {e}"
+            ep.end_reason = f"brain error: {_error_text(e)}"
             return None
         ep.plan.extend(c.to_dict() for c in plan)
         return plan
