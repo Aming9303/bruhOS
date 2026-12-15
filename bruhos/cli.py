@@ -19,6 +19,12 @@ from typing import Any
 from bruhos import __version__
 
 
+def _nonempty(value: str) -> str:
+    if not value.strip():
+        raise argparse.ArgumentTypeError("value must not be empty")
+    return value
+
+
 def _load_config(path: str | None) -> dict[str, Any]:
     if not path:
         return {}
@@ -131,15 +137,15 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("instruction")
     r.add_argument("--body", default="sim", choices=["sim", "tonypi", "eliza"])
     r.add_argument("--brain", default=None, help="rules | openai | qwen_vl | lfm3_omni | groot_s2 | lerobot_policy")
-    r.add_argument("--config")
-    r.add_argument("--traces")
+    r.add_argument("--config", type=_nonempty)
+    r.add_argument("--traces", type=_nonempty)
     r.add_argument("--fall-prob", type=float, default=0.0)
     r.add_argument("--seed", type=int, default=0)
     r.set_defaults(fn=cmd_run)
 
     e = sub.add_parser("eval", help="run the 20-prompt English eval in the kinematic sim")
     e.add_argument("--brain", default=None)
-    e.add_argument("--config")
+    e.add_argument("--config", type=_nonempty)
     e.add_argument("--fall-prob", type=float, default=0.0)
     e.add_argument("--seed", type=int, default=0)
     e.set_defaults(fn=cmd_eval)
@@ -155,7 +161,7 @@ def main(argv: list[str] | None = None) -> int:
     lr.set_defaults(fn=cmd_lerobot)
 
     dashboard = sub.add_parser("dashboard", help="inspect saved traces in a local read-only console")
-    dashboard.add_argument("--traces", default="traces", help="runtime trace directory")
+    dashboard.add_argument("--traces", type=_nonempty, default="traces", help="runtime trace directory")
     dashboard.add_argument("--port", type=int, default=8765)
     dashboard.set_defaults(fn=cmd_dashboard)
 
