@@ -48,15 +48,41 @@ def _body(name: str, cfg: dict[str, Any], fall_prob: float, seed: int):
     raise SystemExit(f"unknown body {name!r} (sim | tonypi | eliza)")
 
 
+def _sinks(cfg: dict[str, Any], traces: str | None):
+    """Build the trace sinks named by ``[trace] sinks`` in the config (default: local only).
+
+    Every shipped config carries ``sinks = ["local"]``, so the list is the operator's
+    selection: ``[]`` means write no trace, ``["ipfs"]`` means pin to the local Kubo
+    node instead of writing locally. An unknown or duplicated name is a config error
+    raised before any body is opened, never a silent fall-back to a local trace.
+    """
+    from bruhos.trace import IpfsSink, LocalSink, SinkDispatcher
+
+    trace = cfg.get("trace", {})
+    names = trace.get("sinks", ["local"])
+    if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+        raise SystemExit("[trace] sinks must be a list of sink names (local | ipfs)")
+    if len(set(names)) != len(names):
+        raise SystemExit(f"duplicate trace sink in [trace] sinks: {names}")
+    sinks = []
+    for name in names:
+        if name == "local":
+            sinks.append(LocalSink(traces or trace.get("root", "traces")))
+        elif name == "ipfs":
+            sinks.append(IpfsSink())
+        else:
+            raise SystemExit(f"unknown trace sink {name!r} (local | ipfs; "
+                             "chain needs a submit callable and lands in v0.3)")
+    return SinkDispatcher(sinks)
+
+
 def cmd_run(a: argparse.Namespace) -> int:
     from bruhos.runtime import Runtime
     from bruhos.speech import SpeechConfig
-    from bruhos.trace import LocalSink, SinkDispatcher
-
     cfg = _load_config(a.config)
     SpeechConfig(**cfg.get("speech", {}))
+    sinks = _sinks(cfg, a.traces)
     body = _body(a.body, cfg, a.fall_prob, a.seed)
-    sinks = SinkDispatcher([LocalSink(a.traces or cfg.get("trace", {}).get("root", "traces"))])
     rt = Runtime(body, _brain(a.brain, cfg), sinks)
     try:
         ep = rt.run(a.instruction)
