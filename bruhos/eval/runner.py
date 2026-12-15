@@ -6,7 +6,9 @@ finishes counts as completed *and* as a recovery.
 
 from __future__ import annotations
 
+import math
 import tomllib
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
@@ -91,20 +93,59 @@ class EvalReport:
         }
 
 
+def _run_prompt(make_brain: Callable[[], Planner], fall_prob: float, seed: int,
+                i: int, p: dict[str, Any]) -> PromptResult:
+    overrides = dict(p.get("world", {}))
+    world = World.tabletop(line_m=overrides.pop("line_m", 0.0))
+    for k, v in overrides.items():
+        setattr(world, k, v)
+    body = SimBody(world, fall_prob=fall_prob, seed=seed * 1000 + i)
+    brain = make_brain()
+    ep = Runtime(body, brain, config=RuntimeConfig()).run(p["text"])
+    failed = [e for e in p["expect"] if not check(e, ep, world)]
+    recovered = sum(1 for s in ep.steps if s.kind == "recovery" and s.outcome["status"] == "ok")
+    initial_fall = 1 if p.get("world", {}).get("fallen") else 0
+    return PromptResult(p["text"], not failed, ep.end_reason,
+                        [f"{c['skill']}" for c in ep.plan], ep.falls + initial_fall, recovered, failed)
+
+
 def run_eval(make_brain: Callable[[], Planner], fall_prob: float = 0.0, seed: int = 0,
-             prompts: list[dict[str, Any]] | None = None) -> EvalReport:
+             prompts: list[dict[str, Any]] | None = None,
+             timeout_s: float | None = 180.0) -> EvalReport:
+    """Run each prompt under a per-prompt deadline (``None`` disables it).
+
+    A brain whose ``plan()`` hangs (dead endpoint, wedged transport) must not
+    hang the whole eval and lose every other prompt's result: the prompt is
+    recorded as failed with ``end_reason="timeout after <timeout_s>s"`` and
+    the remaining prompts still run. The abandoned worker thread cannot be
+    killed, but it only touches its own world/body/brain, never later prompts.
+    """
+    if timeout_s is not None and (not math.isfinite(timeout_s) or timeout_s <= 0):
+        raise ValueError(f"timeout_s must be positive and finite or None, got {timeout_s!r}")
     results = []
     for i, p in enumerate(prompts or load_prompts()):
-        overrides = dict(p.get("world", {}))
-        world = World.tabletop(line_m=overrides.pop("line_m", 0.0))
-        for k, v in overrides.items():
-            setattr(world, k, v)
-        body = SimBody(world, fall_prob=fall_prob, seed=seed * 1000 + i)
-        brain = make_brain()
-        ep = Runtime(body, brain, config=RuntimeConfig()).run(p["text"])
-        failed = [e for e in p["expect"] if not check(e, ep, world)]
-        recovered = sum(1 for s in ep.steps if s.kind == "recovery" and s.outcome["status"] == "ok")
-        initial_fall = 1 if p.get("world", {}).get("fallen") else 0
-        results.append(PromptResult(p["text"], not failed, ep.end_reason,
-                                    [f"{c['skill']}" for c in ep.plan], ep.falls + initial_fall, recovered, failed))
+        if timeout_s is None:
+            results.append(_run_prompt(make_brain, fall_prob, seed, i, p))
+            continue
+        # Daemon thread: an abandoned hung brain must not block process exit
+        # either (ThreadPoolExecutor workers are non-daemon and joined at exit).
+        box: dict[str, Any] = {}
+
+        def _target() -> None:
+            try:
+                box["result"] = _run_prompt(make_brain, fall_prob, seed, i, p)
+            except BaseException as e:  # re-raised on the eval thread below
+                box["error"] = e
+
+        worker = threading.Thread(target=_target, name="bruhos-eval", daemon=True)
+        worker.start()
+        worker.join(timeout_s)
+        if worker.is_alive():
+            initial_fall = 1 if p.get("world", {}).get("fallen") else 0
+            results.append(PromptResult(p["text"], False, f"timeout after {timeout_s:g}s",
+                                        [], initial_fall, 0, list(p["expect"])))
+        elif "error" in box:
+            raise box["error"]
+        else:
+            results.append(box["result"])
     return EvalReport(brain=make_brain().name, fall_prob=fall_prob, seed=seed, results=results)
