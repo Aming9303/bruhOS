@@ -90,20 +90,42 @@ class ChainSink(Sink):
 
 
 class SinkDispatcher:
-    """Fire-and-forget fan-out to sinks on a daemon thread."""
+    """Fire-and-forget fan-out to sinks on a daemon thread.
 
-    def __init__(self, sinks: list[Sink]):
+    At most ``max_pending`` episodes wait in the queue (plus the one being
+    emitted); further submissions are dropped with an error receipt instead
+    of accumulating in memory behind a slow or hung sink. Pass
+    ``max_pending=None`` for the old unbounded behaviour.
+    """
+
+    def __init__(self, sinks: list[Sink], max_pending: int | None = 64):
+        if max_pending is not None and max_pending < 1:
+            raise ValueError("max_pending must be >= 1 or None")
         self.sinks = sinks
+        self.max_pending = max_pending
         self.receipts: list[tuple[str, str, dict[str, Any] | str]] = []
         self._q: queue.Queue[Episode | None] = queue.Queue()
+        self._lock = threading.Lock()
+        self._pending = 0
         self._t = threading.Thread(target=self._run, name="bruhos-sinks", daemon=True)
         self._t.start()
 
-    def submit(self, ep: Episode) -> None:
-        self._q.put(ep)
+    def submit(self, ep: Episode) -> bool:
+        """Queue ``ep`` for the sinks; return False if dropped (queue full)."""
+        with self._lock:
+            if self.max_pending is not None and self._pending >= self.max_pending:
+                log.warning("sink queue full (%d pending); dropping %s", self._pending, ep.episode_id)
+                self.receipts.append((ep.episode_id, "dispatcher",
+                                      "error: sink queue full, episode dropped"))
+                return False
+            self._pending += 1
+            self._q.put(ep)
+            return True
 
     def _run(self) -> None:
         while (ep := self._q.get()) is not None:
+            with self._lock:
+                self._pending -= 1
             for s in self.sinks:
                 try:
                     self.receipts.append((ep.episode_id, s.name, s.emit(ep)))
