@@ -94,17 +94,27 @@ class EvalReport:
 def run_eval(make_brain: Callable[[], Planner], fall_prob: float = 0.0, seed: int = 0,
              prompts: list[dict[str, Any]] | None = None) -> EvalReport:
     results = []
+    brain_name = "unknown"
     for i, p in enumerate(prompts or load_prompts()):
         overrides = dict(p.get("world", {}))
         world = World.tabletop(line_m=overrides.pop("line_m", 0.0))
         for k, v in overrides.items():
             setattr(world, k, v)
         body = SimBody(world, fall_prob=fall_prob, seed=seed * 1000 + i)
-        brain = make_brain()
+        initial_fall = 1 if p.get("world", {}).get("fallen") else 0
+        try:
+            brain = make_brain()
+        except Exception as e:
+            # A brain that cannot even be constructed fails this prompt, like a
+            # brain whose plan() raises fails its episode; it must not abort
+            # the whole eval and lose every other prompt's result.
+            results.append(PromptResult(p["text"], False, f"brain factory error: {e}",
+                                        [], initial_fall, 0, list(p["expect"])))
+            continue
+        brain_name = brain.name
         ep = Runtime(body, brain, config=RuntimeConfig()).run(p["text"])
         failed = [e for e in p["expect"] if not check(e, ep, world)]
         recovered = sum(1 for s in ep.steps if s.kind == "recovery" and s.outcome["status"] == "ok")
-        initial_fall = 1 if p.get("world", {}).get("fallen") else 0
         results.append(PromptResult(p["text"], not failed, ep.end_reason,
                                     [f"{c['skill']}" for c in ep.plan], ep.falls + initial_fall, recovered, failed))
-    return EvalReport(brain=make_brain().name, fall_prob=fall_prob, seed=seed, results=results)
+    return EvalReport(brain=brain_name, fall_prob=fall_prob, seed=seed, results=results)
