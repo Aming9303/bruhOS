@@ -81,3 +81,18 @@ def test_invalid_timestamp_does_not_break_status_json(tmp_path, timestamp):
     assert data['episodes'] == []
     assert data['skipped'] == 1
     json.dumps(data, allow_nan=False)
+
+
+@pytest.mark.parametrize('error', [BrokenPipeError, ConnectionResetError])
+def test_client_disconnect_mid_response_is_quiet(tmp_path, error):
+    from unittest.mock import Mock
+    handler = Handler.__new__(Handler)
+    handler.root = tmp_path
+    handler.path = '/app.js'
+    handler.headers = {'Host': '127.0.0.1'}
+    handler.send_response = Mock()
+    handler.send_header = Mock()
+    handler.end_headers = Mock()
+    handler.wfile = Mock()
+    handler.wfile.write.side_effect = error('client gone')
+    handler.do_GET()  # must not raise / dump a traceback via handle_error
