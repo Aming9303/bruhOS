@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import signal
 import sys
 import tomllib
 from typing import Any
@@ -58,14 +59,41 @@ def cmd_run(a: argparse.Namespace) -> int:
     body = _body(a.body, cfg, a.fall_prob, a.seed)
     sinks = SinkDispatcher([LocalSink(a.traces or cfg.get("trace", {}).get("root", "traces"))])
     rt = Runtime(body, _brain(a.brain, cfg), sinks)
+
+    class _Sigquit(Exception):
+        pass
+
+    sigquit = getattr(signal, "SIGQUIT", None)
+    previous = None
+    if sigquit is not None:
+        def _on_sigquit(signum, frame):
+            raise _Sigquit
+
+        try:
+            previous = signal.signal(sigquit, _on_sigquit)
+        except (OSError, ValueError):
+            # Not the main thread (or unsupported): keep the default action.
+            sigquit = None
     try:
-        ep = rt.run(a.instruction)
-    except KeyboardInterrupt:
-        rt.stop()
-        return 130
+        try:
+            ep = rt.run(a.instruction)
+        except KeyboardInterrupt:
+            rt.stop()
+            return 130
+        except _Sigquit:
+            # Ignore repeats so flush/close below cannot be interrupted.
+            signal.signal(sigquit, signal.SIG_IGN)
+            try:
+                rt.stop()
+            except Exception:
+                pass
+            return 131  # 128 + SIGQUIT
+        finally:
+            sinks.flush(5)
+            body.close()
     finally:
-        sinks.flush(5)
-        body.close()
+        if sigquit is not None:
+            signal.signal(sigquit, previous)
     for s in ep.steps:
         o = s.outcome
         args = ", ".join(f"{k}={v}" for k, v in s.call["args"].items())
