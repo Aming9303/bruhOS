@@ -26,6 +26,8 @@ from bruhos.schemas import Detection, Imu, Observation
 WALK_PRIMITIVES = ("forward", "turn_left", "turn_right")
 COLORS = {"red", "green", "blue", "yellow", "orange", "purple", "black", "white", "pink"}
 TOKEN_ENV = "ELIZA_AINEX_BRIDGE_AUTH_TOKEN"
+DURATIONS_TTL_S = 30.0  # re-ask profile.describe at most this often; a transient failure at
+# connect time must not pin every action to the 1 s default wait for the life of the body
 
 
 class BridgeError(RuntimeError):
@@ -83,6 +85,7 @@ class ElizaBridgeBody(Body):
         self.hello: dict[str, Any] = {}
         self._connect()
         self.durations = self._action_durations()
+        self._durations_checked_at = time.monotonic()
 
     def _connect(self) -> None:
         token = os.environ.get(TOKEN_ENV)
@@ -171,9 +174,24 @@ class ElizaBridgeBody(Body):
             self.holding = None
         return ok
 
+    def _refresh_durations(self) -> None:
+        now = time.monotonic()
+        if now - self._durations_checked_at < DURATIONS_TTL_S:
+            return
+        self._durations_checked_at = now
+        try:
+            fresh = self._action_durations()
+        except (TypeError, ValueError, AttributeError):
+            return  # malformed profile on refresh: keep the last good durations
+        if fresh:
+            self.durations = fresh
+
     def _play(self, primitive: str) -> bool:
         group = self.actions.get(primitive)
         if not group:
+            return False
+        self._refresh_durations()
+        if self._halted.is_set() or self._deadman.is_set():
             return False
         if not self._send("action.play", {"name": group}).get("ok"):
             return False
