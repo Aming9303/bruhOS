@@ -77,6 +77,7 @@ class SimBody(Body):
                  falls_at: set[int] | None = None, seed: int = 0):
         self.world = world or World.tabletop()
         self.fall_prob = fall_prob
+        self.seed = seed
         self.falls_at = set(falls_at or ())
         self.rng = random.Random(seed)
         self.t = 0.0
