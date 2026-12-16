@@ -70,6 +70,11 @@ class ElizaBridgeBody(Body):
             "turn_s": float(walk.get("turn_s", 1.0)),
             "heartbeat_s": float(walk.get("heartbeat_s", 0.25)),
         }
+        for key in ("forward_s", "turn_s", "heartbeat_s"):
+            if not math.isfinite(self.walk[key]) or self.walk[key] <= 0:
+                raise ValueError(
+                    f"walk.{key} must be a positive finite number of seconds, "
+                    f"got {self.walk[key]!r}")
         self.actions: dict[str, str | None] = {p: None for p in PRIMITIVES} | cfg.get("actions", {})
         self._halted = threading.Event()
         self._closed = threading.Event()
