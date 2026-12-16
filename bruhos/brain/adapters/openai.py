@@ -6,6 +6,8 @@ import json
 import os
 import urllib.error
 import urllib.request
+from random import uniform
+from time import sleep
 from typing import Any, Callable
 
 from bruhos._net import require_secure
@@ -40,12 +42,39 @@ _opener = urllib.request.build_opener(_NoRedirect)
 
 MAX_RESPONSE_BYTES = 4 << 20
 PLACEHOLDER_KEYS = ("", "EMPTY")
+RETRYABLE_CODES = frozenset({408, 429, 500, 502, 503, 504})
+MAX_ATTEMPTS = 3
+MAX_RETRY_DELAY_S = 30.0
+
+
+def _retry_delay(err: urllib.error.HTTPError, attempt: int) -> float:
+    """Jittered backoff before the next attempt, honoring a numeric Retry-After (capped).
+
+    Jitter spreads retries from many robots/planners that were throttled at the same moment
+    instead of having them all return in lockstep (thundering herd).
+    """
+    raw = err.headers.get("Retry-After") if err.headers else None
+    try:
+        return min(max(float(raw), 0.0), MAX_RETRY_DELAY_S) + uniform(0.0, 0.5)
+    except (TypeError, ValueError):
+        base = 0.5 * 2**attempt
+        return uniform(base / 2, base)
 
 
 def http_post(url: str, headers: dict[str, str], body: bytes, timeout: float) -> bytes:
-    req = urllib.request.Request(url, data=body, headers=headers, method="POST")
-    with _opener.open(req, timeout=timeout) as r:
-        data = r.read(MAX_RESPONSE_BYTES + 1)
+    for attempt in range(MAX_ATTEMPTS):
+        req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+        try:
+            with _opener.open(req, timeout=timeout) as r:
+                data = r.read(MAX_RESPONSE_BYTES + 1)
+            break
+        except urllib.error.HTTPError as err:
+            # Only transient statuses retry; redirects (refused above) and other 4xx raise at once.
+            if err.code not in RETRYABLE_CODES or attempt == MAX_ATTEMPTS - 1:
+                raise
+            delay = _retry_delay(err, attempt)
+            err.close()
+            sleep(delay)
     if len(data) > MAX_RESPONSE_BYTES:
         raise ValueError(f"brain response larger than {MAX_RESPONSE_BYTES} bytes")
     return data
