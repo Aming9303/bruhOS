@@ -137,6 +137,22 @@ def test_persistent_429_raises_after_bounded_retries(servers, monkeypatch):
     assert delays == [0.5, 1.0]  # jittered exponential backoff, no Retry-After sent
 
 
+@pytest.mark.parametrize("header, expected", [
+    ("NaN", [0.5, 1.0]),
+    ("Infinity", [0.5, 1.0]),
+    ("29.9", [30.0, 30.0]),
+    ("120", [30.0, 30.0]),
+])
+def test_retry_after_always_yields_bounded_delays(servers, monkeypatch, header, expected):
+    delays = []
+    monkeypatch.setattr("bruhos.brain.adapters.openai.sleep", delays.append)
+    monkeypatch.setattr("bruhos.brain.adapters.openai.uniform", lambda lo, hi: hi)
+    src = servers(fail_first=2, fail_code=503, retry_after=header)
+    _post(src)
+    assert len(src.requests) == 3
+    assert delays == expected
+
+
 def test_non_retryable_400_raises_immediately(servers, monkeypatch):
     monkeypatch.setattr("bruhos.brain.adapters.openai.sleep",
                         lambda _: pytest.fail("must not sleep/retry on 400"))

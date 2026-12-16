@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import urllib.error
 import urllib.request
@@ -55,10 +56,13 @@ def _retry_delay(err: urllib.error.HTTPError, attempt: int) -> float:
     """
     raw = err.headers.get("Retry-After") if err.headers else None
     try:
-        return min(max(float(raw), 0.0), MAX_RETRY_DELAY_S) + uniform(0.0, 0.5)
+        delay = float(raw)
     except (TypeError, ValueError):
-        base = 0.5 * 2**attempt
-        return uniform(base / 2, base)
+        delay = None
+    if delay is not None and math.isfinite(delay):
+        return min(max(delay, 0.0) + uniform(0.0, 0.5), MAX_RETRY_DELAY_S)
+    base = 0.5 * 2**attempt
+    return uniform(base / 2, base)
 
 
 def http_post(url: str, headers: dict[str, str], body: bytes, timeout: float) -> bytes:
