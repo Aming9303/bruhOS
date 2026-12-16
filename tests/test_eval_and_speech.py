@@ -38,6 +38,21 @@ def test_chinese_asr_default_is_refused():
         SpeechConfig(language="zh")
 
 
+def test_non_english_with_english_only_asr_model_is_refused():
+    # allow_non_english alone must not keep the default base.en checkpoint:
+    # an English-only model cannot transcribe the configured language.
+    with pytest.raises(ValueError, match="English-only"):
+        SpeechConfig(language="zh", allow_non_english=True)
+    with pytest.raises(ValueError, match="English-only"):
+        SpeechConfig(language="zh", allow_non_english=True, asr_model="models/small.en")
+
+
+def test_non_english_with_multilingual_asr_model_is_allowed():
+    cfg = SpeechConfig(language="zh", allow_non_english=True, asr_model="base")
+    assert cfg.asr_model == "base"
+    assert SpeechConfig().asr_model == "base.en"   # English default unchanged
+
+
 @pytest.mark.parametrize("cfg", sorted((ROOT / "configs").glob("*.toml")))
 def test_shipped_configs_are_english(cfg):
     with open(cfg, "rb") as f:
