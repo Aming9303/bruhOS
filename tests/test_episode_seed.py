@@ -37,6 +37,13 @@ def test_editing_recorded_seed_fails_verification(tmp_path):
     assert not verify_episode(loaded)
 
 
+def test_legacy_positional_trace_root_is_not_a_seed():
+    ep = Episode("old", "Wave hello.", "rules", "tonypi", 0.0, [], [], True,
+                 0, 0, 1.0, "completed", "skills", "v1", "saved-root")
+    assert ep.trace_root == "saved-root"
+    assert "seed" not in ep.header() and "fall_prob" not in ep.header()
+
+
 def test_unseeded_episode_omits_keys_and_still_verifies():
     ep = Episode(episode_id="old", instruction="Wave hello.", brain="rules",
                  body="tonypi", started_at=0.0, ended_at=1.0, end_reason="completed")

@@ -45,9 +45,9 @@ class Episode:
     end_reason: str = ""
     skillpack_hash: str = ""
     brain_version: str = ""
+    trace_root: str = ""
     seed: int | None = None        # sim RNG seed; None for hardware bodies / old traces
     fall_prob: float | None = None  # sim fall probability paired with the seed
-    trace_root: str = ""
 
     def header(self) -> dict[str, Any]:
         header = {
