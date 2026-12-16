@@ -1,4 +1,5 @@
 """Local, read-only console for saved bruhOS episodes."""
+from contextlib import suppress
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -61,23 +62,18 @@ class Handler(BaseHTTPRequestHandler):
         super().__init__(*args, **kwargs)
 
     def do_GET(self):
-        try:
-            self._do_get()
-        except (BrokenPipeError, ConnectionResetError):
-            # Client went away mid-response (closed tab, aborted poll); nothing to send to.
-            pass
-
-    def _do_get(self):
         # A page on another site can rebind its hostname to 127.0.0.1; only answer to loopback names.
         if not is_loopback(urlsplit('//' + (self.headers.get('Host') or '')).hostname):
-            self.send_error(421)
+            with suppress(BrokenPipeError, ConnectionResetError):
+                self.send_error(421)
             return
         path = urlsplit(self.path).path
         if path == '/status':
             data, kind = json.dumps(status_data(self.root)).encode(), 'application/json'
         else:
             if path not in PUBLIC:
-                self.send_error(404)
+                with suppress(BrokenPipeError, ConnectionResetError):
+                    self.send_error(404)
                 return
             data = PUBLIC[path].read_bytes()
             kind = mimetypes.guess_type(str(PUBLIC[path]))[0] or 'application/octet-stream'
@@ -87,8 +83,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('Content-Security-Policy', "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
         self.send_header('Content-Length', str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
+        # Only socket writes can be attributed to a disconnected client.
+        with suppress(BrokenPipeError, ConnectionResetError):
+            self.end_headers()
+            self.wfile.write(data)
 
     def log_message(self, *args):
         pass

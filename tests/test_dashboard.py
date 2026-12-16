@@ -96,3 +96,13 @@ def test_client_disconnect_mid_response_is_quiet(tmp_path, error):
     handler.wfile = Mock()
     handler.wfile.write.side_effect = error('client gone')
     handler.do_GET()  # must not raise / dump a traceback via handle_error
+
+
+def test_status_read_error_is_not_a_client_disconnect(tmp_path):
+    handler = Handler.__new__(Handler)
+    handler.root = tmp_path
+    handler.path = '/status'
+    handler.headers = {'Host': '127.0.0.1'}
+    with patch('bruhos.dashboard.status_data', side_effect=ConnectionResetError('trace read')):
+        with pytest.raises(ConnectionResetError, match='trace read'):
+            handler.do_GET()
