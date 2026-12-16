@@ -5,6 +5,7 @@ import json
 import mimetypes
 import math
 import os
+import stat
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -30,8 +31,14 @@ def status_data(root):
     # Path.glob swallows PermissionError, so an unreadable trace root would
     # otherwise look exactly like an empty one; report it explicitly.
     root_path = Path(root)
-    root_unreadable = root_path.is_dir() and not os.access(
-        root_path, os.R_OK | os.X_OK)
+    # Use stat directly to distinguish an inaccessible parent from a missing root.
+    try:
+        is_dir = stat.S_ISDIR(root_path.stat().st_mode)
+    except (FileNotFoundError, NotADirectoryError):
+        is_dir = False
+    except OSError:
+        return {'version': __version__, 'episodes': [], 'skipped': 0, 'root_unreadable': True}
+    root_unreadable = is_dir and not os.access(root_path, os.R_OK | os.X_OK)
     # Sort small headers first; read/hash step histories only for the visible page.
     for path in root_path.glob('*/episode.json'):
         try:

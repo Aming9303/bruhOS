@@ -84,6 +84,18 @@ def test_invalid_timestamp_does_not_break_status_json(tmp_path, timestamp):
     json.dumps(data, allow_nan=False)
 
 
+def test_trace_root_parent_denies_traversal(tmp_path):
+    with patch.object(type(tmp_path), 'stat', side_effect=PermissionError(13, 'denied')):
+        data = status_data(tmp_path)
+    assert data['root_unreadable'] is True
+    assert data['episodes'] == []
+    assert data['skipped'] == 0
+
+
+def test_missing_trace_root_is_not_a_permission_error(tmp_path):
+    assert status_data(tmp_path / 'not-created')['root_unreadable'] is False
+
+
 def test_unreadable_trace_root_is_reported_not_empty(tmp_path):
     # Path.glob swallows PermissionError: without an explicit flag an
     # unreadable root returns the same payload as a readable empty one.
