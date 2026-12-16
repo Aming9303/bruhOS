@@ -7,6 +7,7 @@ const node = (tag, text, className) => {
   return element;
 };
 let episodes = [];
+let rootUnreadable = false;
 let selected = "all";
 let lastEpisodes = "";
 function renderEpisodes() {
@@ -23,7 +24,9 @@ function renderEpisodes() {
         "div",
         episodes.length
           ? "No episodes match this filter."
-          : "No robot activity yet. Completed skills will appear here.",
+          : rootUnreadable
+            ? "Trace directory is not readable. Check the permissions on the --traces path; this page will pick it up once it is readable."
+            : "No robot activity yet. Completed skills will appear here.",
         "empty",
       ),
     );
@@ -103,10 +106,13 @@ async function update() {
     $("verified").textContent = verifiedCount;
     $("verified-label").textContent = verifiedCount === 1
       ? "trace verified" : "traces verified";
-    $("refresh").textContent = data.skipped
-      ? `UPDATED JUST NOW · ${data.skipped} UNREADABLE EPISODES SKIPPED`
-      : "LOCAL DATA · UPDATED JUST NOW";
-    const serialized = JSON.stringify(data.episodes);
+    rootUnreadable = Boolean(data.root_unreadable);
+    $("refresh").textContent = rootUnreadable
+      ? "TRACE DIRECTORY UNREADABLE · CHECK --TRACES PERMISSIONS"
+      : data.skipped
+        ? `UPDATED JUST NOW · ${data.skipped} UNREADABLE EPISODES SKIPPED`
+        : "LOCAL DATA · UPDATED JUST NOW";
+    const serialized = JSON.stringify([data.episodes, rootUnreadable]);
     if (serialized !== lastEpisodes) {
       lastEpisodes = serialized;
       episodes = data.episodes;
