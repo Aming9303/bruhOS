@@ -55,6 +55,47 @@ def status_data(root):
     return {'version': __version__, 'episodes': episodes, 'skipped': skipped}
 
 
+def _acceptable(accept, kind):
+    """Whether an Accept header allows the one representation we can serve.
+
+    Absent/empty (or entirely malformed) Accept means no constraint. Otherwise
+    the most specific matching media range (exact > type/* > */*) decides,
+    and q=0 -- or no matching range at all -- means not acceptable.
+    """
+    if not accept:
+        return True
+    best = None  # (specificity, q)
+    for entry in accept.split(','):
+        media, _, params = entry.partition(';')
+        media = media.strip().lower()
+        if '/' not in media:
+            continue
+        q = 1.0
+        for param in params.split(';'):
+            name, _, value = param.partition('=')
+            if name.strip().lower() == 'q':
+                try:
+                    q = float(value.strip())
+                except ValueError:
+                    q = None
+        if q is None or not 0 <= q <= 1:
+            continue
+        if media == kind:
+            specificity = 2
+        elif media == kind.split('/')[0] + '/*':
+            specificity = 1
+        elif media == '*/*':
+            specificity = 0
+        else:
+            continue
+        if best is None or specificity > best[0]:
+            best = (specificity, q)
+    if best is None:
+        # No range matched: unacceptable unless every entry was malformed.
+        return not any('/' in e.partition(';')[0] for e in accept.split(','))
+    return best[1] > 0
+
+
 class Handler(BaseHTTPRequestHandler):
     def __init__(self, *args, root, **kwargs):
         self.root = root
@@ -74,8 +115,12 @@ class Handler(BaseHTTPRequestHandler):
                 return
             data = PUBLIC[path].read_bytes()
             kind = mimetypes.guess_type(str(PUBLIC[path]))[0] or 'application/octet-stream'
+        if not _acceptable(self.headers.get('Accept'), kind):
+            self.send_error(406)
+            return
         self.send_response(200)
         self.send_header('Content-Type', kind)
+        self.send_header('Vary', 'Accept')
         self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('Content-Security-Policy', "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
