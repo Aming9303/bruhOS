@@ -60,7 +60,8 @@ def cmd_run(a: argparse.Namespace) -> int:
     sinks = SinkDispatcher([LocalSink(a.traces or cfg.get("trace", {}).get("root", "traces"))])
     rt = Runtime(body, _brain(a.brain, cfg), sinks)
 
-    class _Sigquit(Exception):
+    # Like KeyboardInterrupt, this must bypass planner error handling.
+    class _Sigquit(BaseException):
         pass
 
     sigquit = getattr(signal, "SIGQUIT", None)
