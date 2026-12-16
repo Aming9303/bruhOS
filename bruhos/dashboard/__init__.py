@@ -1,5 +1,6 @@
 """Local, read-only console for saved bruhOS episodes."""
 from functools import partial
+import gzip
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import mimetypes
@@ -55,6 +56,28 @@ def status_data(root):
     return {'version': __version__, 'episodes': episodes, 'skipped': skipped}
 
 
+def _accepts_gzip(header):
+    """True when Accept-Encoding allows gzip (explicit token beats '*'; q=0 refuses)."""
+    seen = {}
+    for part in (header or '').split(','):
+        token, _, params = part.strip().partition(';')
+        token = token.strip().lower()
+        if not token:
+            continue
+        quality = 1.0
+        for param in params.split(';'):
+            name, _, value = param.strip().partition('=')
+            if name.strip().lower() == 'q':
+                try:
+                    quality = float(value)
+                except ValueError:
+                    quality = 0.0
+        seen[token] = quality
+    if 'gzip' in seen:
+        return seen['gzip'] > 0
+    return seen.get('*', 0) > 0
+
+
 class Handler(BaseHTTPRequestHandler):
     def __init__(self, *args, root, **kwargs):
         self.root = root
@@ -74,8 +97,17 @@ class Handler(BaseHTTPRequestHandler):
                 return
             data = PUBLIC[path].read_bytes()
             kind = mimetypes.guess_type(str(PUBLIC[path]))[0] or 'application/octet-stream'
+        # Text/JSON compresses well; already-compressed images do not. Vary is
+        # sent either way so a cache never replays one encoding to the other.
+        compressible = kind.startswith('text/') or kind in ('application/json', 'image/svg+xml')
+        encoded = compressible and len(data) >= 512 and _accepts_gzip(self.headers.get('Accept-Encoding'))
+        if encoded:
+            data = gzip.compress(data, mtime=0)
         self.send_response(200)
         self.send_header('Content-Type', kind)
+        self.send_header('Vary', 'Accept-Encoding')
+        if encoded:
+            self.send_header('Content-Encoding', 'gzip')
         self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('Content-Security-Policy', "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
