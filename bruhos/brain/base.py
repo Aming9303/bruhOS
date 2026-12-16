@@ -52,7 +52,7 @@ def parse_plan(raw: Any) -> list[SkillCall]:
         # Decode bytes the way json.loads(bytes) would (BOM / UTF-16 / UTF-32
         # detection) instead of assuming UTF-8: policy servers may reply in
         # UTF-16, and a plain .decode() rejects that valid JSON outright.
-        decoded = bytes(raw).decode(json.detect_encoding(bytes(raw))) if isinstance(raw, (bytes, bytearray)) else raw
+        decoded = raw if isinstance(raw, str) else raw.decode(json.detect_encoding(raw))
         text = _FENCE.sub("", decoded).strip()
         raw = json.loads(text)
     guard_no_joint_actions(raw)

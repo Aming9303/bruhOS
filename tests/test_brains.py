@@ -129,3 +129,11 @@ def test_parse_plan_bytes_encoding_detection(encoding):
 
 def test_parse_plan_bytearray():
     assert len(parse_plan(bytearray(json.dumps(PLAN_JSON).encode()))) == 5
+
+
+@pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be", "utf-32-le", "utf-32-be"])
+def test_bytearray_without_bom_preserves_unicode_args(encoding):
+    target = "\u7ea2\u8272\U0001f7e5"
+    plan = [{"skill": "detect", "args": {"target": target}}]
+    raw = bytearray(json.dumps(plan, ensure_ascii=False).encode(encoding))
+    assert [call.to_dict() for call in parse_plan(raw)] == plan
