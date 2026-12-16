@@ -77,13 +77,15 @@ def cmd_run(a: argparse.Namespace) -> int:
         print(f"  {sink}: {receipt}")
     # A successful episode whose trace never persisted is not a success:
     # scripts/CI keying on the exit code would believe the trace exists.
-    sink_failed = not flushed or any(
+    sink_failed = any(
         isinstance(receipt, str) and receipt.startswith("error:")
         for _, _, receipt in sinks.receipts
     )
     if sink_failed:
-        print("error: trace was not persisted (sink failed or flush timed out)", file=sys.stderr)
-    return 0 if ep.success and not sink_failed else 1
+        print("error: trace sink failed", file=sys.stderr)
+    elif not flushed:
+        print("error: trace flush timed out; persistence unconfirmed", file=sys.stderr)
+    return 0 if ep.success and flushed and not sink_failed else 1
 
 
 def cmd_eval(a: argparse.Namespace) -> int:
