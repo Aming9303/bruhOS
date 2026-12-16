@@ -35,7 +35,7 @@ class RulesPlanner(Planner):
         s = " " + re.sub(r"[^a-z ]+", " ", instruction.lower()) + " "
         has = lambda *ws: any(f" {w} " in s or (" " in w and w in s) for w in ws)
 
-        if has("stop", "halt", "freeze"):
+        if has("stop", "halt", "freeze", "pause", "wait", "hold on"):
             return [_c("stop")]
         if has("stand up", "get up", "get back up"):
             return [_c("stand_up")]
