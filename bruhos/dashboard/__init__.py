@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import mimetypes
 import math
+import os
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -26,8 +27,13 @@ TRACE_ERRORS = (OSError, ValueError, KeyError, TypeError, AttributeError, Overfl
 def status_data(root):
     candidates, episodes = [], []
     skipped = 0
+    # Path.glob swallows PermissionError, so an unreadable trace root would
+    # otherwise look exactly like an empty one; report it explicitly.
+    root_path = Path(root)
+    root_unreadable = root_path.is_dir() and not os.access(
+        root_path, os.R_OK | os.X_OK)
     # Sort small headers first; read/hash step histories only for the visible page.
-    for path in Path(root).glob('*/episode.json'):
+    for path in root_path.glob('*/episode.json'):
         try:
             if path.parent.is_symlink() or path.is_symlink() or (path.parent / 'steps.jsonl').is_symlink():
                 raise ValueError('Linked trace')
@@ -52,7 +58,8 @@ def status_data(root):
             continue
         if len(episodes) == 12:
             break
-    return {'version': __version__, 'episodes': episodes, 'skipped': skipped}
+    return {'version': __version__, 'episodes': episodes, 'skipped': skipped,
+            'root_unreadable': root_unreadable}
 
 
 class Handler(BaseHTTPRequestHandler):
