@@ -20,6 +20,15 @@ class SpeechConfig:
     def __post_init__(self) -> None:
         if self.language != "en" and not self.allow_non_english:
             raise ValueError(f"bruhOS is English-first; language={self.language!r} needs allow_non_english=True")
+        # The allow_non_english escape hatch must not silently keep the default
+        # English-only checkpoint: a ".en" faster-whisper model cannot transcribe
+        # another language, however WhisperASR passes language= through.
+        primary = self.language.lower().replace("_", "-").split("-")[0]
+        model = self.asr_model.rstrip("/").rsplit("/", 1)[-1]
+        if primary != "en" and model.endswith(".en"):
+            raise ValueError(f"asr_model={self.asr_model!r} is an English-only checkpoint and cannot "
+                             f"transcribe language={self.language!r}; set a multilingual asr_model "
+                             f"(e.g. {model[:-3]!r})")
 
 
 class ASR(ABC):
