@@ -1,10 +1,11 @@
 from functools import partial
 from http.server import ThreadingHTTPServer
+import gzip
 import json
 import threading
 from unittest.mock import patch
 from urllib.error import HTTPError
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 import pytest
 
@@ -81,3 +82,32 @@ def test_invalid_timestamp_does_not_break_status_json(tmp_path, timestamp):
     assert data['episodes'] == []
     assert data['skipped'] == 1
     json.dumps(data, allow_nan=False)
+
+
+def test_dashboard_gzip_negotiation(tmp_path):
+    server = ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, root=tmp_path))
+    worker = threading.Thread(target=server.serve_forever, daemon=True)
+    worker.start()
+    url = f'http://127.0.0.1:{server.server_port}'
+    try:
+        with urlopen(url + '/styles.css') as plain:
+            body = plain.read()
+            assert plain.headers['Content-Encoding'] is None
+            assert plain.headers['Vary'] == 'Accept-Encoding'
+        for header in ('gzip', 'br, gzip;q=0.5', '*;q=0.5'):
+            with urlopen(Request(url + '/styles.css', headers={'Accept-Encoding': header})) as response:
+                assert response.headers['Content-Encoding'] == 'gzip'
+                assert response.headers['Vary'] == 'Accept-Encoding'
+                payload = response.read()
+                assert int(response.headers['Content-Length']) == len(payload) < len(body)
+                assert gzip.decompress(payload) == body
+        for header in ('gzip;q=0', 'gzip;q=0, *;q=1', 'identity'):
+            with urlopen(Request(url + '/styles.css', headers={'Accept-Encoding': header})) as response:
+                assert response.headers['Content-Encoding'] is None
+                assert response.read() == body
+        # Already-compressed images are not gzipped again.
+        with urlopen(Request(url + '/assets/favicon.png', headers={'Accept-Encoding': 'gzip'})) as response:
+            assert response.headers['Content-Encoding'] is None
+            assert response.headers['Vary'] == 'Accept-Encoding'
+    finally:
+        server.shutdown();server.server_close();worker.join(2)
