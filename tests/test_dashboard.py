@@ -85,13 +85,12 @@ def test_invalid_timestamp_does_not_break_status_json(tmp_path, timestamp):
 
 def test_concurrent_requests_are_capped_with_503_retry_after(tmp_path):
     import bruhos.dashboard as dashboard
-    entered, release = threading.Event(), threading.Event()
-    calls = []
+    entered = threading.Barrier(dashboard.MAX_CONCURRENT_REQUESTS + 1, timeout=5)
+    release = threading.Event()
     real_status_data = dashboard.status_data
 
     def blocking_status_data(root):
-        calls.append(root)
-        entered.set()
+        entered.wait()
         assert release.wait(5)
         return real_status_data(root)
 
@@ -113,18 +112,19 @@ def test_concurrent_requests_are_capped_with_503_retry_after(tmp_path):
         with patch.object(dashboard, 'status_data', blocking_status_data):
             for t in threads:
                 t.start()
-            assert entered.wait(5)
+            # The probe must not race the last worker for a free slot.
+            entered.wait()
             # All slots busy: the next request is refused fast, not queued
             # behind another full trace scan.
             with pytest.raises(HTTPError) as err:
                 urlopen(url, timeout=5)
             assert err.value.code == 503
             assert err.value.headers['Retry-After'] == '1'
-            release.set()
-            for t in threads:
-                t.join(5)
     finally:
         release.set()
+        for t in threads:
+            if t.ident is not None:
+                t.join(5)
         server.shutdown(); server.server_close(); worker.join(2)
     assert results == [200] * dashboard.MAX_CONCURRENT_REQUESTS
     # Slots are released afterwards: a later request succeeds again.
@@ -136,3 +136,15 @@ def test_concurrent_requests_are_capped_with_503_retry_after(tmp_path):
             assert response.status == 200
     finally:
         server.shutdown(); server.server_close(); worker.join(2)
+
+
+def test_failed_get_returns_its_request_slot(monkeypatch):
+    import bruhos.dashboard as dashboard
+
+    slots = threading.BoundedSemaphore(1)
+    monkeypatch.setattr(dashboard, '_request_slots', slots)
+    handler = Handler.__new__(Handler)
+    with patch.object(handler, '_get', side_effect=BrokenPipeError):
+        with pytest.raises(BrokenPipeError):
+            handler.do_GET()
+    assert slots.acquire(blocking=False)
