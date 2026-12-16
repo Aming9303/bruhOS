@@ -117,3 +117,15 @@ def test_joint_chunk_rejected_by_runtime_not_executed():
 
 def test_fenced_json_parses():
     assert len(parse_plan("```json\n" + json.dumps(PLAN_JSON) + "\n```")) == 5
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig", "utf-16", "utf-32"])
+def test_parse_plan_bytes_encoding_detection(encoding):
+    # json.loads(bytes) auto-detects these encodings; parse_plan must not
+    # defeat that by assuming UTF-8 (LeRobot policy replies arrive as bytes).
+    raw = json.dumps(PLAN_JSON).encode(encoding)
+    assert [c.skill for c in parse_plan(raw)] == ["detect", "walk_toward", "grab", "walk_toward", "release"]
+
+
+def test_parse_plan_bytearray():
+    assert len(parse_plan(bytearray(json.dumps(PLAN_JSON).encode()))) == 5
