@@ -6,6 +6,7 @@ import shutil
 import subprocess
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from pathlib import PureWindowsPath
 
 DEFAULT_LANGUAGE = "en"
 
@@ -24,7 +25,8 @@ class SpeechConfig:
         # English-only checkpoint: a ".en" faster-whisper model cannot transcribe
         # another language, however WhisperASR passes language= through.
         primary = self.language.lower().replace("_", "-").split("-")[0]
-        model = self.asr_model.rstrip("/").rsplit("/", 1)[-1]
+        # Parse both path separators and trailing "/." without touching the filesystem.
+        model = PureWindowsPath(self.asr_model).name
         if primary != "en" and model.endswith(".en"):
             raise ValueError(f"asr_model={self.asr_model!r} is an English-only checkpoint and cannot "
                              f"transcribe language={self.language!r}; set a multilingual asr_model "

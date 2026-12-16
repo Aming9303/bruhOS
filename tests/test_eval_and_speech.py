@@ -47,6 +47,19 @@ def test_non_english_with_english_only_asr_model_is_refused():
         SpeechConfig(language="zh", allow_non_english=True, asr_model="models/small.en")
 
 
+@pytest.mark.parametrize("path", ["C:\\models\\small.en\\", "models/small.en/.", r"models\small.en"])
+def test_english_only_directory_uses_checkpoint_name(path):
+    with pytest.raises(ValueError, match="English-only") as error:
+        SpeechConfig(language="zh", allow_non_english=True, asr_model=path)
+    assert "(e.g. 'small')" in str(error.value)
+    assert SpeechConfig(asr_model=path).asr_model == path
+
+
+def test_multilingual_directory_under_english_named_parent():
+    path = "C:\\models.en\\small\\"
+    assert SpeechConfig(language="zh", allow_non_english=True, asr_model=path).asr_model == path
+
+
 def test_non_english_with_multilingual_asr_model_is_allowed():
     cfg = SpeechConfig(language="zh", allow_non_english=True, asr_model="base")
     assert cfg.asr_model == "base"
