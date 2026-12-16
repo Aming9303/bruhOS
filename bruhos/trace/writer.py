@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 from bruhos.schemas import Episode, Step
@@ -18,7 +19,19 @@ class TraceWriter:
         with (d / "steps.jsonl").open("w") as f:
             for s in ep.steps:
                 f.write(json.dumps(s.to_dict(), sort_keys=True) + "\n")
-        (d / "episode.json").write_text(json.dumps(ep.header(), indent=2, sort_keys=True) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+        with (d / "episode.json").open("w") as f:
+            f.write(json.dumps(ep.header(), indent=2, sort_keys=True) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+        # Persist the directory entries too, so a power loss right after
+        # write() returns cannot drop a trace that reported success.
+        dir_fd = os.open(d, os.O_RDONLY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
         return d
 
 
