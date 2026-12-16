@@ -1,4 +1,5 @@
 from functools import partial
+from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 import gzip
 import json
@@ -9,7 +10,7 @@ from urllib.request import Request, urlopen
 
 import pytest
 
-from bruhos.dashboard import Handler, status_data
+from bruhos.dashboard import Handler, PUBLIC, status_data
 from bruhos.runtime import Runtime
 from bruhos.brain import make_planner
 from bruhos.sim.kinematic import SimBody
@@ -82,6 +83,34 @@ def test_invalid_timestamp_does_not_break_status_json(tmp_path, timestamp):
     assert data['episodes'] == []
     assert data['skipped'] == 1
     json.dumps(data, allow_nan=False)
+
+
+@pytest.mark.parametrize('mime,fields,expected', [
+    ('text/javascript', ['*', 'gzip;q=0'], None),
+    ('text/javascript', ['br', 'gzip'], 'gzip'),
+    ('application/javascript', ['gzip'], 'gzip'),
+])
+def test_script_encoding(tmp_path, mime, fields, expected):
+    with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, root=tmp_path)) as server:
+        worker = threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True)
+        worker.start()
+        client = HTTPConnection('127.0.0.1', server.server_port, timeout=3)
+        try:
+            with patch('bruhos.dashboard.mimetypes.guess_type', return_value=(mime, None)):
+                client.putrequest('GET', '/app.js', skip_accept_encoding=True)
+                for field in fields:
+                    client.putheader('Accept-Encoding', field)
+                client.endheaders()
+                with client.getresponse() as response:
+                    assert response.status == 200
+                    assert response.getheader('Content-Encoding') == expected
+                    body = response.read()
+                    assert int(response.getheader('Content-Length')) == len(body)
+                    assert (gzip.decompress(body) if expected else body) == PUBLIC['/app.js'].read_bytes()
+        finally:
+            client.close()
+            server.shutdown()
+            worker.join(2)
 
 
 def test_dashboard_gzip_negotiation(tmp_path):

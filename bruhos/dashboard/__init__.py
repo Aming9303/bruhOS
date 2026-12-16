@@ -99,8 +99,10 @@ class Handler(BaseHTTPRequestHandler):
             kind = mimetypes.guess_type(str(PUBLIC[path]))[0] or 'application/octet-stream'
         # Text/JSON compresses well; already-compressed images do not. Vary is
         # sent either way so a cache never replays one encoding to the other.
-        compressible = kind.startswith('text/') or kind in ('application/json', 'image/svg+xml')
-        encoded = compressible and len(data) >= 512 and _accepts_gzip(self.headers.get('Accept-Encoding'))
+        compressible = kind.startswith('text/') or kind in (
+            'application/json', 'application/javascript', 'image/svg+xml')
+        encodings = ','.join(self.headers.get_all('Accept-Encoding', []))
+        encoded = compressible and len(data) >= 512 and _accepts_gzip(encodings)
         if encoded:
             data = gzip.compress(data, mtime=0)
         self.send_response(200)
