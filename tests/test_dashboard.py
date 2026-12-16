@@ -4,7 +4,7 @@ import json
 import threading
 from unittest.mock import patch
 from urllib.error import HTTPError
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 import pytest
 
@@ -81,3 +81,31 @@ def test_invalid_timestamp_does_not_break_status_json(tmp_path, timestamp):
     assert data['episodes'] == []
     assert data['skipped'] == 1
     json.dumps(data, allow_nan=False)
+
+
+@pytest.mark.parametrize('path,accept,code', [
+    ('/status', 'application/json;q=0', 406),
+    ('/status', 'text/html', 406),
+    ('/', 'text/html;q=0, */*;q=0.5', 406),   # exact q=0 beats the wildcard
+    ('/app.js', 'text/css', 406),
+    ('/status', 'application/*', 200),
+    ('/status', '*/*;q=0.1', 200),
+    ('/', 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8', 200),
+    ('/assets/bruh.webp', 'image/avif,image/webp,*/*;q=0.8', 200),
+])
+def test_accept_negotiation(tmp_path, path, accept, code):
+    server = ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, root=tmp_path))
+    worker = threading.Thread(target=server.serve_forever, daemon=True)
+    worker.start()
+    try:
+        request = Request(f'http://127.0.0.1:{server.server_port}{path}', headers={'Accept': accept})
+        if code == 200:
+            with urlopen(request) as response:
+                assert response.status == 200
+                assert response.headers['Vary'] == 'Accept'
+        else:
+            with pytest.raises(HTTPError) as err:
+                urlopen(request)
+            assert err.value.code == 406
+    finally:
+        server.shutdown();server.server_close();worker.join(2)
