@@ -22,6 +22,9 @@ def _plan(text):
     "Wait.",
     "Please wait a moment.",
     "Hold on.",
+    "Please hold   on.",
+    "Stop, hold one red block.",
+    "Hold on to the red block and wait.",
 ])
 def test_pause_wait_hold_on_plan_stop(text):
     assert _plan(text) == [("stop", {})]
@@ -35,7 +38,14 @@ def test_episode_pauses():
     assert [c["skill"] for c in ep.plan] == ["stop"]
 
 
-def test_hold_object_is_unchanged():
+@pytest.mark.parametrize("text", [
+    "Hold the red block.",
+    "Hold one red block.",
+    "Hold onto the red block.",
+    "Hold on to the red block.",
+    "Hold on tight to the red block.",
+])
+def test_hold_object_is_unchanged(text):
     # "hold on" is the stop phrase; holding a named object still grabs it.
-    assert _plan("Hold the red block.") == [("walk_toward", {"target": "red_block"}), ("grab", {})]
+    assert _plan(text) == [("walk_toward", {"target": "red_block"}), ("grab", {})]
     assert _plan("Stop.") == [("stop", {})]
