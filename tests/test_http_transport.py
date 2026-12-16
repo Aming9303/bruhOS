@@ -17,14 +17,22 @@ CODES = [301, 302, 303, 307, 308]
 class Server:
     """Loopback HTTP server. ``location`` set: answer every request with that redirect, else 200 + a plan."""
 
-    def __init__(self, location=None, code=302):
+    def __init__(self, location=None, code=302, fail_first=0, fail_code=503, retry_after=None):
         self.location, self.code, self.requests = location, code, []
+        self.fail_first, self.fail_code, self.retry_after = fail_first, fail_code, retry_after
         srv = self
 
         class H(BaseHTTPRequestHandler):
             def _handle(self):
                 n = int(self.headers.get("Content-Length") or 0)
                 srv.requests.append((self.command, self.path, dict(self.headers), self.rfile.read(n)))
+                if len(srv.requests) <= srv.fail_first:
+                    self.send_response(srv.fail_code)
+                    if srv.retry_after is not None:
+                        self.send_header("Retry-After", srv.retry_after)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
                 if srv.location and self.path == "/v1/chat/completions":
                     self.send_response(srv.code)
                     self.send_header("Location", srv.location(self))
@@ -104,6 +112,39 @@ def test_direct_call_still_works_with_key(servers):
     assert json.loads(raw)["choices"][0]["message"]["content"]
     method, path, headers, body = src.requests[0]
     assert (method, path, headers["Authorization"], body) == ("POST", "/v1/chat/completions", TOKEN, b'{"model": "m"}')
+
+
+def test_transient_503_retries_honoring_retry_after_with_jitter(servers, monkeypatch):
+    delays = []
+    monkeypatch.setattr("bruhos.brain.adapters.openai.sleep", delays.append)
+    monkeypatch.setattr("bruhos.brain.adapters.openai.uniform", lambda lo, hi: hi)
+    src = servers(fail_first=2, fail_code=503, retry_after="1")
+    raw = _post(src)
+    assert json.loads(raw)["choices"][0]["message"]["content"]
+    assert len(src.requests) == 3
+    assert delays == [1.5, 1.5]  # Retry-After 1s + max jitter 0.5s
+
+
+def test_persistent_429_raises_after_bounded_retries(servers, monkeypatch):
+    delays = []
+    monkeypatch.setattr("bruhos.brain.adapters.openai.sleep", delays.append)
+    monkeypatch.setattr("bruhos.brain.adapters.openai.uniform", lambda lo, hi: hi)
+    src = servers(fail_first=99, fail_code=429)
+    with pytest.raises(urllib.error.HTTPError) as e:
+        _post(src)
+    assert e.value.code == 429
+    assert len(src.requests) == 3
+    assert delays == [0.5, 1.0]  # jittered exponential backoff, no Retry-After sent
+
+
+def test_non_retryable_400_raises_immediately(servers, monkeypatch):
+    monkeypatch.setattr("bruhos.brain.adapters.openai.sleep",
+                        lambda _: pytest.fail("must not sleep/retry on 400"))
+    src = servers(fail_first=99, fail_code=400)
+    with pytest.raises(urllib.error.HTTPError) as e:
+        _post(src)
+    assert e.value.code == 400
+    assert len(src.requests) == 1
 
 
 def test_planner_with_default_transport_does_not_leak(servers):
