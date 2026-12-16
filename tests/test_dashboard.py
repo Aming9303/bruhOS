@@ -1,4 +1,5 @@
 from functools import partial
+from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 import json
 import threading
@@ -84,6 +85,9 @@ def test_invalid_timestamp_does_not_break_status_json(tmp_path, timestamp):
 
 
 @pytest.mark.parametrize('path,accept,code', [
+    ('/status', 'application/json;q=oops', 200),
+    ('/status', 'application/json;q=2', 200),
+    ('/status', 'text/html, application/json;q=oops', 406),
     ('/status', 'application/json;q=0', 406),
     ('/status', 'text/html', 406),
     ('/', 'text/html;q=0, */*;q=0.5', 406),   # exact q=0 beats the wildcard
@@ -109,3 +113,25 @@ def test_accept_negotiation(tmp_path, path, accept, code):
             assert err.value.code == 406
     finally:
         server.shutdown();server.server_close();worker.join(2)
+
+
+@pytest.mark.parametrize('first,second,code', [
+    ('*/*', 'application/json;q=0', 406),
+    ('text/html', 'application/json', 200),
+])
+def test_accept_on_separate_lines(tmp_path, first, second, code):
+    with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, root=tmp_path)) as server:
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        client = HTTPConnection('127.0.0.1', server.server_port, timeout=3)
+        try:
+            client.putrequest('GET', '/status')
+            client.putheader('Accept', first)
+            client.putheader('Accept', second)
+            client.endheaders()
+            with client.getresponse() as response:
+                assert response.status == code
+        finally:
+            client.close()
+            server.shutdown()
+            worker.join(2)

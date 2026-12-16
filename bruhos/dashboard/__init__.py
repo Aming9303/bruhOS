@@ -65,6 +65,7 @@ def _acceptable(accept, kind):
     if not accept:
         return True
     best = None  # (specificity, q)
+    has_valid_range = False
     for entry in accept.split(','):
         media, _, params = entry.partition(';')
         media = media.strip().lower()
@@ -80,6 +81,7 @@ def _acceptable(accept, kind):
                     q = None
         if q is None or not 0 <= q <= 1:
             continue
+        has_valid_range = True
         if media == kind:
             specificity = 2
         elif media == kind.split('/')[0] + '/*':
@@ -92,7 +94,7 @@ def _acceptable(accept, kind):
             best = (specificity, q)
     if best is None:
         # No range matched: unacceptable unless every entry was malformed.
-        return not any('/' in e.partition(';')[0] for e in accept.split(','))
+        return not has_valid_range
     return best[1] > 0
 
 
@@ -115,7 +117,8 @@ class Handler(BaseHTTPRequestHandler):
                 return
             data = PUBLIC[path].read_bytes()
             kind = mimetypes.guess_type(str(PUBLIC[path]))[0] or 'application/octet-stream'
-        if not _acceptable(self.headers.get('Accept'), kind):
+        accept = ','.join(self.headers.get_all('Accept', []))
+        if not _acceptable(accept, kind):
             self.send_error(406)
             return
         self.send_response(200)
