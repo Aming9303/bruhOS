@@ -1,6 +1,7 @@
 from functools import partial
 from http.server import ThreadingHTTPServer
 import json
+import os
 import threading
 from unittest.mock import patch
 from urllib.error import HTTPError
@@ -81,3 +82,18 @@ def test_invalid_timestamp_does_not_break_status_json(tmp_path, timestamp):
     assert data['episodes'] == []
     assert data['skipped'] == 1
     json.dumps(data, allow_nan=False)
+
+
+def test_unreadable_trace_root_is_reported_not_empty(tmp_path):
+    # Path.glob swallows PermissionError: without an explicit flag an
+    # unreadable root returns the same payload as a readable empty one.
+    assert status_data(tmp_path)['root_unreadable'] is False
+    tmp_path.chmod(0o000)
+    try:
+        if os.access(tmp_path, os.R_OK | os.X_OK):
+            pytest.skip('running with privileges that bypass permissions')
+        data = status_data(tmp_path)
+    finally:
+        tmp_path.chmod(0o755)
+    assert data['episodes'] == []
+    assert data['root_unreadable'] is True
