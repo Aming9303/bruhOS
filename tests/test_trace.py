@@ -1,3 +1,5 @@
+import os
+
 from bruhos.brain.adapters.rules import RulesPlanner
 from bruhos.runtime import Runtime
 from bruhos.sim.kinematic import SimBody
@@ -77,3 +79,14 @@ def test_lerobot_frames_match_features():
         assert len(f["action"]) == LEROBOT_FEATURES["action"]["shape"][0]
         assert f["frame_index"] == i and f["episode_index"] == 3 and f["task"] == ep.instruction
     assert frames[-1]["next.done"] and frames[-1]["next.success"]
+
+
+def test_trace_write_fsyncs_files_and_directory(tmp_path, monkeypatch):
+    calls = []
+    real_fsync = os.fsync
+    monkeypatch.setattr(os, "fsync", lambda fd: (calls.append(fd), real_fsync(fd))[1])
+    ep = _episode()
+    d = LocalSink(tmp_path).emit(ep)["path"]
+    # steps.jsonl, episode.json, and the episode directory entry.
+    assert len(calls) >= 3
+    assert verify_episode(load_episode(d))
