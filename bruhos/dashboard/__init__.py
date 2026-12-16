@@ -5,6 +5,7 @@ import json
 import mimetypes
 import math
 from pathlib import Path
+import threading
 from urllib.parse import urlsplit
 
 from bruhos import __version__
@@ -21,6 +22,13 @@ SUMMARY_FIELDS = (
     'end_reason', 'recoveries', 'trace_root', 'n_steps',
 )
 TRACE_ERRORS = (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError)
+# /status re-reads and re-hashes traces on every call and ThreadingHTTPServer
+# spawns a thread per connection, so a request flood (any local process, or a
+# web page firing no-cors fetches at 127.0.0.1) runs unbounded full scans at
+# once on the robot's small CPU. Cap concurrent handlers; excess gets a fast
+# 503 + Retry-After instead of queueing behind the scans.
+MAX_CONCURRENT_REQUESTS = 8
+_request_slots = threading.BoundedSemaphore(MAX_CONCURRENT_REQUESTS)
 
 
 def status_data(root):
@@ -61,6 +69,18 @@ class Handler(BaseHTTPRequestHandler):
         super().__init__(*args, **kwargs)
 
     def do_GET(self):
+        if not _request_slots.acquire(blocking=False):
+            self.send_response(503)
+            self.send_header('Retry-After', '1')
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+            return
+        try:
+            self._get()
+        finally:
+            _request_slots.release()
+
+    def _get(self):
         # A page on another site can rebind its hostname to 127.0.0.1; only answer to loopback names.
         if not is_loopback(urlsplit('//' + (self.headers.get('Host') or '')).hostname):
             self.send_error(421)
