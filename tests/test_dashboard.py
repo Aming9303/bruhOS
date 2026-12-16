@@ -81,3 +81,58 @@ def test_invalid_timestamp_does_not_break_status_json(tmp_path, timestamp):
     assert data['episodes'] == []
     assert data['skipped'] == 1
     json.dumps(data, allow_nan=False)
+
+
+def test_concurrent_requests_are_capped_with_503_retry_after(tmp_path):
+    import bruhos.dashboard as dashboard
+    entered, release = threading.Event(), threading.Event()
+    calls = []
+    real_status_data = dashboard.status_data
+
+    def blocking_status_data(root):
+        calls.append(root)
+        entered.set()
+        assert release.wait(5)
+        return real_status_data(root)
+
+    server = ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, root=tmp_path))
+    worker = threading.Thread(target=server.serve_forever, daemon=True)
+    worker.start()
+    url = f'http://127.0.0.1:{server.server_port}/status'
+    results = []
+
+    def fetch():
+        try:
+            with urlopen(url, timeout=5) as response:
+                results.append(response.status)
+        except HTTPError as err:
+            results.append((err.code, err.headers.get('Retry-After')))
+
+    threads = [threading.Thread(target=fetch) for _ in range(dashboard.MAX_CONCURRENT_REQUESTS)]
+    try:
+        with patch.object(dashboard, 'status_data', blocking_status_data):
+            for t in threads:
+                t.start()
+            assert entered.wait(5)
+            # All slots busy: the next request is refused fast, not queued
+            # behind another full trace scan.
+            with pytest.raises(HTTPError) as err:
+                urlopen(url, timeout=5)
+            assert err.value.code == 503
+            assert err.value.headers['Retry-After'] == '1'
+            release.set()
+            for t in threads:
+                t.join(5)
+    finally:
+        release.set()
+        server.shutdown(); server.server_close(); worker.join(2)
+    assert results == [200] * dashboard.MAX_CONCURRENT_REQUESTS
+    # Slots are released afterwards: a later request succeeds again.
+    server = ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, root=tmp_path))
+    worker = threading.Thread(target=server.serve_forever, daemon=True)
+    worker.start()
+    try:
+        with urlopen(f'http://127.0.0.1:{server.server_port}/status', timeout=5) as response:
+            assert response.status == 200
+    finally:
+        server.shutdown(); server.server_close(); worker.join(2)
