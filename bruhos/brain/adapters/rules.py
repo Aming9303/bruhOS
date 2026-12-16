@@ -25,11 +25,14 @@ def _target(text: str) -> str | None:
 
 def _split_pickup(text: str) -> bool:
     # Require a complete noun phrase, not an unrelated "up" later in the sentence.
-    match = re.fullmatch(r"pick\s+(?:(?:a|an|the)\s+)?(?:([a-z]+)\s+)?([a-z]+)\s+up", text.strip())
+    match = re.fullmatch(
+        r"pick\s+(?:(?:a|an|the)\s+)?(?:([a-z]+)\s+)?([a-z]+)\s+up(?:\s+off\s+the\s+floor)?",
+        text.strip(),
+    )
     if not match:
         return False
     color, noun = match.groups()
-    return (color is None or color in COLORS) and noun in NOUNS
+    return (color is None or color in COLORS) and NOUNS.get(noun) == "block"
 
 
 def _c(skill: str, **args: Any) -> SkillCall:
