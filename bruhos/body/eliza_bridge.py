@@ -181,9 +181,9 @@ class ElizaBridgeBody(Body):
         self._durations_checked_at = now
         try:
             fresh = self._action_durations()
-        except (TypeError, ValueError, AttributeError):
+        except (TypeError, ValueError, AttributeError, OverflowError):
             return  # malformed profile on refresh: keep the last good durations
-        if fresh:
+        if fresh and all(math.isfinite(seconds) and seconds >= 0 for seconds in fresh.values()):
             self.durations = fresh
 
     def _play(self, primitive: str) -> bool:

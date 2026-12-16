@@ -10,6 +10,8 @@ TTL (and not on every action).
 import threading
 import time
 
+import pytest
+
 from bruhos.body.eliza_bridge import BridgeError, ElizaBridgeBody
 
 
@@ -45,6 +47,18 @@ def test_transient_profile_failure_is_retried_after_ttl():
     assert body._play("wave")
     assert time.monotonic() - started < 0.5  # profile wait, not the 1 s default
     assert body.durations == {"wave": 0.01}
+    assert body.calls.count("profile.describe") == 2
+
+
+@pytest.mark.parametrize("invalid", ["NaN", "Infinity", -1, 10**400])
+def test_invalid_refresh_preserves_cache_until_next_ttl(invalid):
+    profile = {"groups": {"wave": {"duration_s": 0.5}}}
+    body = _body(profile)
+    profile["groups"]["wave"]["duration_s"] = invalid
+    body._durations_checked_at -= 3600
+    body._refresh_durations()
+    assert body.durations == {"wave": 0.5}
+    body._refresh_durations()
     assert body.calls.count("profile.describe") == 2
 
 
