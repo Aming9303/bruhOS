@@ -1,5 +1,7 @@
 import threading
 
+import pytest
+
 from bruhos.schemas import Episode
 from bruhos.trace import Sink, SinkDispatcher
 
@@ -32,6 +34,13 @@ def test_pending_queue_is_bounded_and_drops_are_recorded():
     assert d.flush(5)
     emitted = [r[0] for r in d.receipts if r[1] == "blocking"]
     assert emitted == ["e0", "e1", "e2", "e3"]
+
+
+@pytest.mark.parametrize("limit", [float("nan"), float("inf"), 1.5, True])
+def test_invalid_pending_limit_rejected_before_worker_start(limit, monkeypatch):
+    monkeypatch.setattr(threading.Thread, "start", lambda self: pytest.fail("worker started"))
+    with pytest.raises(ValueError, match="max_pending"):
+        SinkDispatcher([], max_pending=limit)
 
 
 def test_max_pending_must_be_positive_or_none():

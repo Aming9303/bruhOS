@@ -99,8 +99,10 @@ class SinkDispatcher:
     """
 
     def __init__(self, sinks: list[Sink], max_pending: int | None = 64):
-        if max_pending is not None and max_pending < 1:
-            raise ValueError("max_pending must be >= 1 or None")
+        if max_pending is not None and (
+            isinstance(max_pending, bool) or not isinstance(max_pending, int) or max_pending < 1
+        ):
+            raise ValueError("max_pending must be a positive integer or None")
         self.sinks = sinks
         self.max_pending = max_pending
         self.receipts: list[tuple[str, str, dict[str, Any] | str]] = []
