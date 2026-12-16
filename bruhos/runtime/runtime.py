@@ -53,6 +53,7 @@ class Runtime:
             episode_id=time.strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:6],
             instruction=instruction, brain=self.brain.name, body=self.body.name,
             started_at=time.time(), skillpack_hash=catalog_hash(), brain_version=self.brain.version,
+            seed=getattr(self.body, "seed", None), fall_prob=getattr(self.body, "fall_prob", None),
         )
         try:
             self._run(ep)
