@@ -117,3 +117,17 @@ def test_joint_chunk_rejected_by_runtime_not_executed():
 
 def test_fenced_json_parses():
     assert len(parse_plan("```json\n" + json.dumps(PLAN_JSON) + "\n```")) == 5
+
+
+def test_lerobot_replan_forwards_failure_history():
+    cap = []
+
+    def transport(url, headers, body, timeout):
+        cap.append(json.loads(body))
+        return json.dumps({"plan": [{"skill": "wave", "args": {}}]}).encode()
+
+    planner = LeRobotPolicyPlanner(transport=transport)
+    history = [{"call": {"skill": "grab", "args": {}},
+                "outcome": {"status": "failed", "detail": "nothing in reach", "data": {}}}]
+    planner.replan("Pick it up.", SimBody().observe(), [], history)
+    assert cap[0]["history"] == history

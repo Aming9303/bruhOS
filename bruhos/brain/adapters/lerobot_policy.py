@@ -26,7 +26,22 @@ class LeRobotPolicyPlanner(Planner):
         self.transport = transport or http_post
         self.version = f"lerobot_policy:{url}"
 
-    def plan(self, instruction: str, obs: Observation, catalog: list[dict[str, Any]]) -> list[SkillCall]:
-        body = json.dumps({"instruction": instruction, "observation": obs.to_dict(), "skills": catalog}).encode()
-        raw = self.transport(self.url, {"Content-Type": "application/json"}, body, self.timeout)
+    def _request(self, instruction: str, obs: Observation, catalog: list[dict[str, Any]],
+                 history: list[dict[str, Any]] | None = None) -> list[SkillCall]:
+        payload: dict[str, Any] = {"instruction": instruction, "observation": obs.to_dict(),
+                                   "skills": catalog}
+        if history is not None:
+            payload["history"] = history
+        raw = self.transport(self.url, {"Content-Type": "application/json"},
+                             json.dumps(payload).encode(), self.timeout)
         return parse_plan(raw)
+
+    def plan(self, instruction: str, obs: Observation, catalog: list[dict[str, Any]]) -> list[SkillCall]:
+        return self._request(instruction, obs, catalog)
+
+    def replan(self, instruction: str, obs: Observation, catalog: list[dict[str, Any]],
+               history: list[dict[str, Any]]) -> list[SkillCall]:
+        # Forward the failed attempt, like the OpenAI adapter does: without it the
+        # policy server cannot tell a replan from a fresh request and may repeat
+        # the exact plan that just failed.
+        return self._request(instruction, obs, catalog, history)
