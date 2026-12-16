@@ -37,7 +37,26 @@ const tick = async () => { const t = [...timers.values()]; timers.clear();
   const hiddenFetches = fetches - visibleFetches;
   document.hidden = false; if (visHandler) visHandler(); await flush();
   const resumeFetches = fetches - visibleFetches - hiddenFetches;
+  const original = sandbox.fetch;
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  sandbox.fetch = async () => {
+    const response = original();
+    await gate;
+    return response;
+  };
+  await tick();
+  const beforeFlips = fetches;
+  for (let i = 0; i < 2; i++) {
+    document.hidden = true; visHandler();
+    document.hidden = false; visHandler();
+  }
+  await flush();
+  const overlapping = fetches - beforeFlips;
+  release(); await flush();
+  const followUps = fetches - beforeFlips;
   console.log(JSON.stringify({visibleFetches, hiddenFetches, resumeFetches,
+    overlapping, followUps, timers: [...timers.values()].map(t => t.ms),
     hasVisHandler: !!visHandler}));
 })();
 """
@@ -57,3 +76,6 @@ def test_dashboard_poll_pauses_while_hidden(tmp_path):
     assert result["hiddenFetches"] == 0        # no /status fetch while hidden
     assert result["hasVisHandler"]
     assert result["resumeFetches"] == 1        # immediate refresh on return
+    assert result["overlapping"] == 0
+    assert result["followUps"] == 1
+    assert result["timers"] == [2000]

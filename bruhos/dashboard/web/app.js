@@ -129,17 +129,21 @@ async function update() {
   }
 }
 let pollTimer = null;
+let refreshPending = false;
 async function poll() {
   pollTimer = null;
-  // A hidden tab needs no fresh data: each /status re-reads and re-verifies
-  // the saved traces on the server, so skip the fetch until visible again.
-  if (!document.hidden) await update();
+  do {
+    refreshPending = false;
+    if (!document.hidden) await update();
+  } while (refreshPending && !document.hidden);
   pollTimer = setTimeout(poll, 2000);
 }
 document.addEventListener("visibilitychange", () => {
-  // Resume immediately instead of waiting out the interval. pollTimer is
-  // null while an update is in flight, so this cannot start a second loop.
-  if (!document.hidden && pollTimer !== null) {
+  if (document.hidden) return;
+  if (pollTimer === null) {
+    // Coalesce resumes during an in-flight update without overlapping fetches.
+    refreshPending = true;
+  } else {
     clearTimeout(pollTimer);
     poll();
   }
