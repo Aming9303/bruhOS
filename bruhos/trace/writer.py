@@ -37,4 +37,5 @@ def load_episode(path: str | Path) -> Episode:
         started_at=h["started_at"], plan=h["plan"], steps=steps, success=h["success"],
         recoveries=h["recoveries"], falls=h["falls"], ended_at=h["ended_at"], end_reason=h["end_reason"],
         skillpack_hash=h["skillpack_hash"], brain_version=h["brain_version"], trace_root=h["trace_root"],
+        seed=h.get("seed"), fall_prob=h.get("fall_prob"),
     )
