@@ -1,5 +1,6 @@
 """Local, read-only console for saved bruhOS episodes."""
 from functools import partial
+import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import mimetypes
@@ -60,12 +61,24 @@ class Handler(BaseHTTPRequestHandler):
         self.root = root
         super().__init__(*args, **kwargs)
 
+    def _security_headers(self):
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Content-Security-Policy', "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+
+    def _etag_matches(self, etag):
+        header = self.headers.get('If-None-Match')
+        if not header:
+            return False
+        candidates = [candidate.strip().removeprefix('W/') for candidate in header.split(',')]
+        return '*' in candidates or etag in candidates
+
     def do_GET(self):
         # A page on another site can rebind its hostname to 127.0.0.1; only answer to loopback names.
         if not is_loopback(urlsplit('//' + (self.headers.get('Host') or '')).hostname):
             self.send_error(421)
             return
         path = urlsplit(self.path).path
+        etag = None
         if path == '/status':
             data, kind = json.dumps(status_data(self.root)).encode(), 'application/json'
         else:
@@ -74,11 +87,23 @@ class Handler(BaseHTTPRequestHandler):
                 return
             data = PUBLIC[path].read_bytes()
             kind = mimetypes.guess_type(str(PUBLIC[path]))[0] or 'application/octet-stream'
+            etag = '"' + hashlib.sha256(data).hexdigest() + '"'
+            if self._etag_matches(etag):
+                self.send_response(304)
+                self.send_header('Cache-Control', 'no-cache')
+                self.send_header('ETag', etag)
+                self._security_headers()
+                self.end_headers()
+                return
         self.send_response(200)
         self.send_header('Content-Type', kind)
-        self.send_header('Cache-Control', 'no-store')
-        self.send_header('X-Content-Type-Options', 'nosniff')
-        self.send_header('Content-Security-Policy', "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+        # Live trace data must never be stored; static assets may be stored but
+        # must revalidate, so an unchanged asset is a bodyless 304 instead of
+        # re-sending e.g. the 97 KB portrait on every console load.
+        self.send_header('Cache-Control', 'no-cache' if etag else 'no-store')
+        if etag:
+            self.send_header('ETag', etag)
+        self._security_headers()
         self.send_header('Content-Length', str(len(data)))
         self.end_headers()
         self.wfile.write(data)
