@@ -128,8 +128,20 @@ async function update() {
       );
   }
 }
+let pollTimer = null;
 async function poll() {
-  await update();
-  setTimeout(poll, 2000);
+  pollTimer = null;
+  // A hidden tab needs no fresh data: each /status re-reads and re-verifies
+  // the saved traces on the server, so skip the fetch until visible again.
+  if (!document.hidden) await update();
+  pollTimer = setTimeout(poll, 2000);
 }
+document.addEventListener("visibilitychange", () => {
+  // Resume immediately instead of waiting out the interval. pollTimer is
+  // null while an update is in flight, so this cannot start a second loop.
+  if (!document.hidden && pollTimer !== null) {
+    clearTimeout(pollTimer);
+    poll();
+  }
+});
 poll();
