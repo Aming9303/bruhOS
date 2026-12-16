@@ -1,3 +1,7 @@
+import os
+
+import pytest
+
 from bruhos.brain.adapters.rules import RulesPlanner
 from bruhos.runtime import Runtime
 from bruhos.sim.kinematic import SimBody
@@ -77,3 +81,15 @@ def test_lerobot_frames_match_features():
         assert len(f["action"]) == LEROBOT_FEATURES["action"]["shape"][0]
         assert f["frame_index"] == i and f["episode_index"] == 3 and f["task"] == ep.instruction
     assert frames[-1]["next.done"] and frames[-1]["next.success"]
+
+
+def test_load_episode_refuses_a_fifo_instead_of_hanging(tmp_path):
+    if not hasattr(os, "mkfifo"):
+        pytest.skip("no mkfifo on this platform")
+    ep = _episode()
+    d = tmp_path / ep.episode_id
+    d.mkdir()
+    os.mkfifo(d / "episode.json")
+    (d / "steps.jsonl").write_text("")
+    with pytest.raises(ValueError, match="not a regular trace file"):
+        load_episode(d)
