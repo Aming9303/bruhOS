@@ -48,8 +48,12 @@ _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.MULTILINE)
 
 def parse_plan(raw: Any) -> list[SkillCall]:
     """Accept ``{"plan": [...]}``, a list of ``{"skill", "args"}`` objects, or shorthand strings."""
-    if isinstance(raw, (bytes, str)):
-        text = _FENCE.sub("", raw.decode() if isinstance(raw, bytes) else raw).strip()
+    if isinstance(raw, (bytes, bytearray, str)):
+        # Decode bytes the way json.loads(bytes) would (BOM / UTF-16 / UTF-32
+        # detection) instead of assuming UTF-8: policy servers may reply in
+        # UTF-16, and a plain .decode() rejects that valid JSON outright.
+        decoded = bytes(raw).decode(json.detect_encoding(bytes(raw))) if isinstance(raw, (bytes, bytearray)) else raw
+        text = _FENCE.sub("", decoded).strip()
         raw = json.loads(text)
     guard_no_joint_actions(raw)
     items = raw.get("plan") if isinstance(raw, dict) else raw
