@@ -81,6 +81,17 @@ def test_forward_heartbeats_then_stops(bridge):
     body.close()
 
 
+@pytest.mark.parametrize("key", ["forward_s", "turn_s", "heartbeat_s"])
+@pytest.mark.parametrize("value", [0, -0.1, float("nan"), float("inf")])
+def test_invalid_walk_interval_rejected_before_connecting(bridge, key, value):
+    # heartbeat_s=0 flooded walk.set thousands of times per walk; negative/NaN/inf
+    # crashed act() with an uncaught sleep error, and forward_s<=0 reported a
+    # successful walk that never moved. Reject at config time, before connecting.
+    with pytest.raises(ValueError, match=rf"walk\.{key}"):
+        _body(bridge, **{key: value})
+    assert bridge.commands == []
+
+
 def test_turns_use_yaw_only(bridge):
     body = _body(bridge, turn_yaw=4.0)
     assert body.act("turn_right")
