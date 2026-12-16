@@ -44,3 +44,28 @@ def test_shipped_configs_are_english(cfg):
         speech = tomllib.load(f)["speech"]
     SpeechConfig(**speech)
     assert speech["language"] == "en"
+
+
+def test_brain_factory_failure_fails_one_prompt_not_the_whole_eval():
+    """make_brain() used to sit unguarded in the per-prompt loop (plus one extra
+    call after it just to name the report), so a factory that raised on one
+    prompt aborted the eval: later prompts never ran and no report came back.
+    A construction failure is that prompt's failure, like a plan() failure is
+    its episode's."""
+    calls = {"n": 0}
+
+    def flaky_factory():
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise RuntimeError("boom")
+        return RulesPlanner()
+
+    prompts = [{"text": "Wave hello.", "expect": ["event:wave"]},
+               {"text": "Stop.", "expect": ["stopped"]},
+               {"text": "Wave hello.", "expect": ["event:wave"]}]
+    r = run_eval(flaky_factory, prompts=prompts)
+    assert [x.passed for x in r.results] == [True, False, True]
+    assert r.results[1].failed_checks == ["stopped"]
+    assert "brain factory error: boom" in r.results[1].end_reason
+    assert r.brain == "rules"
+    assert calls["n"] == 3  # one construction per prompt, no extra for the name
