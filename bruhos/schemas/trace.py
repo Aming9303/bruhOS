@@ -45,10 +45,12 @@ class Episode:
     end_reason: str = ""
     skillpack_hash: str = ""
     brain_version: str = ""
+    seed: int | None = None        # sim RNG seed; None for hardware bodies / old traces
+    fall_prob: float | None = None  # sim fall probability paired with the seed
     trace_root: str = ""
 
     def header(self) -> dict[str, Any]:
-        return {
+        header = {
             "episode_id": self.episode_id, "instruction": self.instruction,
             "brain": self.brain, "brain_version": self.brain_version, "body": self.body,
             "started_at": self.started_at, "ended_at": self.ended_at,
@@ -57,3 +59,10 @@ class Episode:
             "skillpack_hash": self.skillpack_hash, "trace_root": self.trace_root,
             "n_steps": len(self.steps),
         }
+        # Only recorded when the body ran seeded randomness (the sim). Omitting
+        # them when None keeps pre-existing traces verifying byte-for-byte.
+        if self.seed is not None:
+            header["seed"] = self.seed
+        if self.fall_prob is not None:
+            header["fall_prob"] = self.fall_prob
+        return header
