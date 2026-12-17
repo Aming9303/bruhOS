@@ -1,4 +1,6 @@
+import json
 import os
+from pathlib import Path
 
 import pytest
 
@@ -81,6 +83,29 @@ def test_lerobot_frames_match_features():
         assert len(f["action"]) == LEROBOT_FEATURES["action"]["shape"][0]
         assert f["frame_index"] == i and f["episode_index"] == 3 and f["task"] == ep.instruction
     assert frames[-1]["next.done"] and frames[-1]["next.success"]
+
+
+def test_jsonl_preserves_unicode_line_separator_in_string(tmp_path):
+    ep = _episode()
+    directory = Path(LocalSink(tmp_path).emit(ep)["path"])
+    path = directory / "steps.jsonl"
+    rows = path.read_text(encoding="utf-8").split("\n")
+    first = json.loads(rows[0])
+    first["outcome"]["detail"] = "first\u2028second"
+    rows[0] = json.dumps(first, ensure_ascii=False)
+    path.write_text("\n".join(rows), encoding="utf-8")
+    loaded = load_episode(directory)
+    assert len(loaded.steps) == len(ep.steps)
+    assert loaded.steps[0].outcome["detail"] == first["outcome"]["detail"]
+
+
+def test_load_episode_refuses_nonregular_steps(tmp_path):
+    directory = Path(LocalSink(tmp_path).emit(_episode())["path"])
+    path = directory / "steps.jsonl"
+    path.unlink()
+    path.mkdir()
+    with pytest.raises(ValueError, match="not a regular trace file"):
+        load_episode(directory)
 
 
 def test_load_episode_refuses_a_fifo_instead_of_hanging(tmp_path):

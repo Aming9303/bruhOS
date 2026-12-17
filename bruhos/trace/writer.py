@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import stat
 from pathlib import Path
+from typing import TextIO
 
 from bruhos.schemas import Episode, Step
 
@@ -23,23 +24,25 @@ class TraceWriter:
         return d
 
 
-def _read_regular(path: Path) -> str:
+def _open_regular(path: Path) -> TextIO:
     # A FIFO/device/socket in place of a trace file would block the open
     # forever (no writer ever comes); only regular files are traces.
     if not stat.S_ISREG(path.stat().st_mode):
         raise ValueError(f"not a regular trace file: {path}")
-    return path.read_text()
+    return path.open(encoding="utf-8")
 
 
 def load_episode(path: str | Path) -> Episode:
     d = Path(path)
-    h = json.loads(_read_regular(d / "episode.json"))
+    with _open_regular(d / "episode.json") as f:
+        h = json.load(f)
     steps = []
-    for line in _read_regular(d / "steps.jsonl").splitlines():
-        s = json.loads(line)
-        steps.append(Step(index=s["index"], t=s["t"], call=s["call"], outcome=s["outcome"],
-                          obs_before=s["obs_before"], obs_after=s["obs_after"],
-                          kind=s["kind"], hash=s["hash"]))
+    with _open_regular(d / "steps.jsonl") as f:
+        for line in f:
+            s = json.loads(line)
+            steps.append(Step(index=s["index"], t=s["t"], call=s["call"], outcome=s["outcome"],
+                              obs_before=s["obs_before"], obs_after=s["obs_after"],
+                              kind=s["kind"], hash=s["hash"]))
     return Episode(
         episode_id=h["episode_id"], instruction=h["instruction"], brain=h["brain"], body=h["body"],
         started_at=h["started_at"], plan=h["plan"], steps=steps, success=h["success"],
