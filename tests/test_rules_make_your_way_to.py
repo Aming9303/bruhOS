@@ -3,13 +3,13 @@
 import pytest
 
 from bruhos.brain.adapters.rules import RulesPlanner
-from bruhos.core.types import Observation
+from bruhos.schemas import Observation
 from bruhos.runtime import Runtime
 from bruhos.sim.kinematic import SimBody
 
 
 def _plan(instruction):
-    return RulesPlanner().plan(instruction, Observation(), [])
+    return RulesPlanner().plan(instruction, Observation(t=0.0, frame=0), [])
 
 
 @pytest.mark.parametrize(
@@ -39,6 +39,15 @@ def test_make_your_way_episode_succeeds():
 
 def test_make_your_way_without_target_unchanged():
     assert _plan("Make your way.") == []
+
+
+@pytest.mark.parametrize("instruction", [
+    "Make your way away from the red block.",
+    "Make your way around the box.",
+    "Do not make your way to the ball.",
+])
+def test_no_approach_for_other_directions_or_negation(instruction):
+    assert _plan(instruction) == []
 
 
 def test_bare_make_unchanged():

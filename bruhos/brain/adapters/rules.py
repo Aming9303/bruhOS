@@ -65,7 +65,14 @@ class RulesPlanner(Planner):
         obj = _target(s)
         if has("pick up", "grab", "take", "get", "hold") and obj:
             return [_c("walk_toward", target=obj), _c("grab")]
-        if has("walk", "go", "come", "approach", "move", "make your way") and obj:
+        approach = re.fullmatch(
+            r"(?:(?:can|could|would) you )?(?:please )?make your way (?:over )?to "
+            r"(?:(?:a|an|the) )?(?:([a-z]+) )?([a-z]+)",
+            " ".join(s.split()),
+        )
+        if approach and (approach[1] is None or approach[1] in COLORS) and approach[2] in NOUNS:
+            return [_c("walk_toward", target=obj)]
+        if has("walk", "go", "come", "approach", "move") and obj:
             return [_c("walk_toward", target=obj)]
         if has("look", "face", "turn") and obj:
             return [_c("look_at", target=obj)]
