@@ -1,5 +1,6 @@
 import tomllib
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -69,3 +70,17 @@ def test_brain_factory_failure_fails_one_prompt_not_the_whole_eval():
     assert "brain factory error: boom" in r.results[1].end_reason
     assert r.brain == "rules"
     assert calls["n"] == 3  # one construction per prompt, no extra for the name
+
+
+@pytest.mark.parametrize("invalid", [None, SimpleNamespace(name="incomplete")])
+def test_invalid_factory_result_does_not_discard_other_prompts(invalid):
+    brains = iter([RulesPlanner(), invalid, RulesPlanner()])
+    wave = {"text": "Wave hello.", "expect": ["event:wave"]}
+    fallen = {"text": "Stop.", "expect": ["stopped"], "world": {"fallen": True}}
+    report = run_eval(lambda: next(brains), prompts=[wave, fallen, wave])
+    assert [r.passed for r in report.results] == [True, False, True]
+    failure = report.results[1]
+    assert failure.end_reason.startswith("brain factory error:")
+    assert failure.failed_checks == ["stopped"]
+    assert failure.falls == 1
+    assert report.brain == "rules"

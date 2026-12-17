@@ -104,6 +104,8 @@ def run_eval(make_brain: Callable[[], Planner], fall_prob: float = 0.0, seed: in
         initial_fall = 1 if p.get("world", {}).get("fallen") else 0
         try:
             brain = make_brain()
+            # Runtime reads both fields before it can handle a planning failure.
+            name, _ = brain.name, brain.version
         except Exception as e:
             # A brain that cannot even be constructed fails this prompt, like a
             # brain whose plan() raises fails its episode; it must not abort
@@ -111,7 +113,7 @@ def run_eval(make_brain: Callable[[], Planner], fall_prob: float = 0.0, seed: in
             results.append(PromptResult(p["text"], False, f"brain factory error: {e}",
                                         [], initial_fall, 0, list(p["expect"])))
             continue
-        brain_name = brain.name
+        brain_name = name
         ep = Runtime(body, brain, config=RuntimeConfig()).run(p["text"])
         failed = [e for e in p["expect"] if not check(e, ep, world)]
         recovered = sum(1 for s in ep.steps if s.kind == "recovery" and s.outcome["status"] == "ok")
