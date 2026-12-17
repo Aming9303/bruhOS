@@ -30,6 +30,28 @@ def test_trace_sinks_reject_bad_selection(sinks):
         _sinks({"trace": {"sinks": sinks}}, None)
 
 
+@pytest.mark.parametrize("config", ["trace = false", "trace = []", "[[trace]]"])
+def test_invalid_trace_table_fails_before_body(config, tmp_path, monkeypatch):
+    path = tmp_path / "config.toml"
+    path.write_text(config)
+    monkeypatch.setattr("bruhos.cli._body", lambda *_: pytest.fail("opened body"))
+    args = argparse.Namespace(config=str(path), traces=None, body="sim", fall_prob=0, seed=0)
+    with pytest.raises(SystemExit, match="trace must be a TOML table"):
+        cmd_run(args)
+
+
+def test_dispatcher_closed_if_body_fails(monkeypatch):
+    from unittest.mock import Mock
+
+    dispatcher = Mock()
+    monkeypatch.setattr("bruhos.cli._sinks", lambda *_: dispatcher)
+    monkeypatch.setattr("bruhos.cli._body", Mock(side_effect=OSError("offline")))
+    args = argparse.Namespace(config=None, traces=None, body="sim", fall_prob=0, seed=0)
+    with pytest.raises(OSError, match="offline"):
+        cmd_run(args)
+    dispatcher.close.assert_called_once_with()
+
+
 def test_run_with_no_sinks_writes_no_trace(tmp_path):
     """`sinks = []` is the operator opting out of traces; cmd_run used to ignore the
     list and always write a local trace anyway."""

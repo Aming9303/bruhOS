@@ -14,6 +14,7 @@ import argparse
 import json
 import sys
 import tomllib
+from contextlib import ExitStack
 from typing import Any
 
 from bruhos import __version__
@@ -59,6 +60,8 @@ def _sinks(cfg: dict[str, Any], traces: str | None):
     from bruhos.trace import IpfsSink, LocalSink, SinkDispatcher
 
     trace = cfg.get("trace", {})
+    if not isinstance(trace, dict):
+        raise SystemExit("trace must be a TOML table; use [trace] with sinks = [...]")
     names = trace.get("sinks", ["local"])
     if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
         raise SystemExit("[trace] sinks must be a list of sink names (local | ipfs)")
@@ -81,17 +84,18 @@ def cmd_run(a: argparse.Namespace) -> int:
     from bruhos.speech import SpeechConfig
     cfg = _load_config(a.config)
     SpeechConfig(**cfg.get("speech", {}))
-    sinks = _sinks(cfg, a.traces)
-    body = _body(a.body, cfg, a.fall_prob, a.seed)
-    rt = Runtime(body, _brain(a.brain, cfg), sinks)
-    try:
-        ep = rt.run(a.instruction)
-    except KeyboardInterrupt:
-        rt.stop()
-        return 130
-    finally:
-        sinks.flush(5)
-        body.close()
+    with ExitStack() as cleanup:
+        sinks = _sinks(cfg, a.traces)
+        cleanup.callback(sinks.close)
+        body = _body(a.body, cfg, a.fall_prob, a.seed)
+        cleanup.callback(body.close)
+        rt = Runtime(body, _brain(a.brain, cfg), sinks)
+        cleanup.callback(sinks.flush, 5)
+        try:
+            ep = rt.run(a.instruction)
+        except KeyboardInterrupt:
+            rt.stop()
+            return 130
     for s in ep.steps:
         o = s.outcome
         args = ", ".join(f"{k}={v}" for k, v in s.call["args"].items())
