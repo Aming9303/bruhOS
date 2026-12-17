@@ -48,6 +48,19 @@ def to_detection(entity: dict[str, Any]) -> Detection:
     )
 
 
+def _walk_interval(key: str, raw: object) -> float:
+    error = f"walk.{key} must be a positive finite number of seconds"
+    if isinstance(raw, bool) or not isinstance(raw, (int, float, str)):
+        raise ValueError(error)
+    try:
+        seconds = float(raw)
+    except (ValueError, OverflowError) as exc:
+        raise ValueError(error) from exc
+    if not math.isfinite(seconds) or seconds <= 0:
+        raise ValueError(error)
+    return seconds
+
+
 class ElizaBridgeBody(Body):
     name = "eliza_bridge"
 
@@ -66,15 +79,10 @@ class ElizaBridgeBody(Body):
             "height": float(walk.get("height", 0.036)),
             "forward_x": float(walk.get("forward_x", 0.02)),
             "turn_yaw": float(walk.get("turn_yaw", 5.0)),
-            "forward_s": float(walk.get("forward_s", 1.5)),
-            "turn_s": float(walk.get("turn_s", 1.0)),
-            "heartbeat_s": float(walk.get("heartbeat_s", 0.25)),
+            "forward_s": _walk_interval("forward_s", walk.get("forward_s", 1.5)),
+            "turn_s": _walk_interval("turn_s", walk.get("turn_s", 1.0)),
+            "heartbeat_s": _walk_interval("heartbeat_s", walk.get("heartbeat_s", 0.25)),
         }
-        for key in ("forward_s", "turn_s", "heartbeat_s"):
-            if not math.isfinite(self.walk[key]) or self.walk[key] <= 0:
-                raise ValueError(
-                    f"walk.{key} must be a positive finite number of seconds, "
-                    f"got {self.walk[key]!r}")
         self.actions: dict[str, str | None] = {p: None for p in PRIMITIVES} | cfg.get("actions", {})
         self._halted = threading.Event()
         self._closed = threading.Event()
