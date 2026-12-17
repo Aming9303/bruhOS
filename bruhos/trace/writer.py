@@ -13,9 +13,12 @@ class TraceWriter:
         self.root = Path(root)
 
     def write(self, ep: Episode) -> Path:
-        if not ep.episode_id or ep.episode_id in (".", "..") or "/" in ep.episode_id or "\\" in ep.episode_id:
+        # Windows strips trailing dots/spaces, so distinct IDs could share a directory.
+        name = ep.episode_id
+        if (not isinstance(name, str) or not name or name.endswith((".", " "))
+                or any(ord(c) < 32 or c in '<>:"/\\|?*' for c in name)):
             raise ValueError(f"episode_id must be one directory name, got {ep.episode_id!r}")
-        d = self.root / ep.episode_id
+        d = self.root / name
         d.mkdir(parents=True, exist_ok=True)
         with (d / "steps.jsonl").open("w") as f:
             for s in ep.steps:
