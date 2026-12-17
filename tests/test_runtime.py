@@ -1,7 +1,7 @@
-import os
 import threading
 import time
 from datetime import UTC, datetime
+from unittest.mock import patch
 
 from bruhos.brain.adapters.rules import RulesPlanner
 from bruhos.brain.base import Planner
@@ -98,18 +98,14 @@ def test_out_of_scope_instruction_has_no_plan():
 
 
 def test_episode_id_timestamp_is_utc_not_local():
-    # UTC+7 host: a local-time prefix would be 7 hours ahead of started_at.
-    old_tz = os.environ.get("TZ")
-    os.environ["TZ"] = "Asia/Jakarta"
-    time.tzset()
-    try:
+    # Cross midnight on the next clock read, even on UTC hosts without tzset.
+    start = datetime(2026, 1, 1, 23, 59, 59, tzinfo=UTC).timestamp()
+    with patch("bruhos.runtime.runtime.time", wraps=time) as clock:
+        clock.time.side_effect = [start, start + 1]
+        clock.localtime.return_value = time.gmtime(start + 7 * 3600)
+        clock.strftime.side_effect = lambda fmt, t=None: time.strftime(fmt, t or clock.localtime())
         ep = Runtime(SimBody(), RulesPlanner()).run("Wave hello.")
-    finally:
-        if old_tz is None:
-            os.environ.pop("TZ", None)
-        else:
-            os.environ["TZ"] = old_tz
-        time.tzset()
+    assert ep.started_at == start
     prefix = ep.episode_id.split("-")[0]
     parsed = datetime.strptime(prefix, "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC).timestamp()
     assert parsed == int(ep.started_at)
