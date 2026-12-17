@@ -56,18 +56,19 @@ class ElizaBridgeBody(Body):
         body = cfg.get("body", {})
         self.name = body.get("name", "eliza_bridge")
         self.url = body.get("url", "ws://127.0.0.1:9100")
-        if isinstance(self.url, str):
-            # Validate an explicit port at load, before importing/connecting via
-            # websockets: urlsplit().port raises for non-numeric/>65535 ports,
-            # and port 0 is not a connectable bridge endpoint. A URL without a
-            # port keeps the ws/wss default.
-            try:
-                url_port = urlsplit(self.url).port
-            except ValueError:
-                raise ValueError(
-                    f"bridge url port must be an integer in 1..65535, got {self.url!r}") from None
-            if url_port is not None:
-                validate_port(url_port, "bridge url port")
+        if not isinstance(self.url, str):
+            raise ValueError("body.url must be a string")
+        # Keep URL contents out of diagnostics and preserve implicit ws/wss ports.
+        try:
+            endpoint = urlsplit(self.url)
+        except ValueError:
+            raise ValueError("invalid body.url") from None
+        try:
+            url_port = endpoint.port
+        except ValueError:
+            raise ValueError("bridge url port must be an integer in 1..65535") from None
+        if url_port is not None:
+            validate_port(url_port, "bridge url port")
         self.turn_step_deg = float(body.get("turn_step_deg", 15.0))
         self.timeout = float(body.get("timeout_s", 5.0))
         self.fall_deg = float(body.get("fall_deg", 55.0))

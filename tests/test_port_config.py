@@ -32,6 +32,30 @@ def test_bridge_url_rejects_invalid_port_at_load(url):
         ElizaBridgeBody({"body": {"url": url}})
 
 
+@pytest.fixture
+def offline_bridge(monkeypatch):
+    monkeypatch.setattr(ElizaBridgeBody, "_connect", lambda self: None)
+    monkeypatch.setattr(ElizaBridgeBody, "_action_durations", lambda self: {})
+
+
+@pytest.mark.parametrize("url", [None, 123, []])
+def test_bridge_url_requires_string_at_load(url, offline_bridge):
+    with pytest.raises(ValueError, match="body.url must be a string"):
+        ElizaBridgeBody({"body": {"url": url}})
+
+
+def test_invalid_port_does_not_echo_bridge_url():
+    url = "wss://example.org:abc/private-marker?tag=query-marker"
+    with pytest.raises(ValueError, match="bridge url port") as exc:
+        ElizaBridgeBody({"body": {"url": url}})
+    assert "marker" not in str(exc.value)
+
+
+@pytest.mark.parametrize("url", ["ws://localhost", "wss://[::1]", "wss://example.org:65535"])
+def test_bridge_url_preserves_valid_endpoints(url, offline_bridge):
+    assert ElizaBridgeBody({"body": {"url": url}}).url == url
+
+
 def test_valid_ports_still_validate():
     assert validate_port(1) == 1
     assert validate_port(8765) == 8765
