@@ -9,12 +9,29 @@ from pathlib import Path
 from bruhos.schemas import Episode, Step
 
 
+def _sync_directory(path: Path) -> None:
+    # Windows CRT file descriptors cannot open directories for fsync.
+    if os.name == "nt":
+        return
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 class TraceWriter:
     def __init__(self, root: str | Path = "traces"):
         self.root = Path(root)
 
     def write(self, ep: Episode) -> Path:
         d = self.root / ep.episode_id
+        # Each new directory also needs its entry persisted in its parent.
+        directories = [d]
+        for parent in d.parents:
+            if directories[-1].exists():
+                break
+            directories.append(parent)
         d.mkdir(parents=True, exist_ok=True)
         with (d / "steps.jsonl").open("w") as f:
             for s in ep.steps:
@@ -25,13 +42,8 @@ class TraceWriter:
             f.write(json.dumps(ep.header(), indent=2, sort_keys=True) + "\n")
             f.flush()
             os.fsync(f.fileno())
-        # Persist the directory entries too, so a power loss right after
-        # write() returns cannot drop a trace that reported success.
-        dir_fd = os.open(d, os.O_RDONLY)
-        try:
-            os.fsync(dir_fd)
-        finally:
-            os.close(dir_fd)
+        for directory in directories:
+            _sync_directory(directory)
         return d
 
 

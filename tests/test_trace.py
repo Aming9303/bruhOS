@@ -82,11 +82,30 @@ def test_lerobot_frames_match_features():
 
 
 def test_trace_write_fsyncs_files_and_directory(tmp_path, monkeypatch):
+    root = tmp_path / "traces"
+    ep = _episode()
+    directory = root / ep.episode_id
+    files = [directory / "steps.jsonl", directory / "episode.json"]
+    expected = files if os.name == "nt" else files + [directory, root, tmp_path]
     calls = []
     real_fsync = os.fsync
-    monkeypatch.setattr(os, "fsync", lambda fd: (calls.append(fd), real_fsync(fd))[1])
-    ep = _episode()
-    d = LocalSink(tmp_path).emit(ep)["path"]
-    # steps.jsonl, episode.json, and the episode directory entry.
-    assert len(calls) >= 3
+
+    def record(fd):
+        path = expected[len(calls)]
+        assert os.path.samestat(os.fstat(fd), path.stat())
+        calls.append(path)
+        real_fsync(fd)
+
+    monkeypatch.setattr(os, "fsync", record)
+    d = LocalSink(root).emit(ep)["path"]
+    assert calls == expected
     assert verify_episode(load_episode(d))
+
+
+def test_new_directories_synced_bottom_up(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr("bruhos.trace.writer._sync_directory", calls.append)
+    root = tmp_path / "nested" / "traces"
+    ep = _episode()
+    LocalSink(root).emit(ep)
+    assert calls == [root / ep.episode_id, root, root.parent, tmp_path]
