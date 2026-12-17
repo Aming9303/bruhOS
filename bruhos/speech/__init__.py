@@ -34,7 +34,8 @@ class SpeechConfig:
             for sep in "-_+/: ":
                 primary = primary.split(sep, 1)[0]
             primary = primary.rstrip("0123456789")
-            if primary.isalpha() and 2 <= len(primary) <= 3 and primary not in ("en", "us", "uk", "gb"):
+            # eSpeak NG uses "uk" for Ukrainian; British English uses "en-gb".
+            if primary.isalpha() and 2 <= len(primary) <= 3 and primary not in ("en", "us", "gb"):
                 raise ValueError(
                     f"bruhOS is English-first; tts_voice={self.tts_voice!r} needs allow_non_english=True"
                 )
