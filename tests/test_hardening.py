@@ -56,7 +56,12 @@ def test_huge_int_from_float_is_rejected():
 
 def test_espeak_text_never_becomes_an_option(monkeypatch):
     calls = []
-    monkeypatch.setattr(speech.subprocess, "run", lambda argv, **kw: calls.append((argv, kw)))
+
+    def fake_run(argv, **kw):
+        calls.append((argv, kw))
+        return speech.subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(speech.subprocess, "run", fake_run)
     tts = speech.EspeakTTS.__new__(speech.EspeakTTS)
     tts.cfg, tts.bin = speech.SpeechConfig(), "espeak-ng"
     tts.say("-w/home/pi/.bashrc hello")
