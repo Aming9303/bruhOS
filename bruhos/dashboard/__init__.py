@@ -66,7 +66,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Security-Policy', "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
 
     def _etag_matches(self, etag):
-        header = self.headers.get('If-None-Match')
+        header = ','.join(self.headers.get_all('If-None-Match', []))
         if not header:
             return False
         candidates = [candidate.strip().removeprefix('W/') for candidate in header.split(',')]

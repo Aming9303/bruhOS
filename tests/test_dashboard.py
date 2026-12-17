@@ -109,6 +109,14 @@ def test_static_assets_revalidate_with_etag_but_status_does_not(tmp_path):
         assert third.status == 200
         assert third.read() == body
 
+        conn.putrequest('GET', '/styles.css')
+        conn.putheader('If-None-Match', '"stale"')
+        conn.putheader('If-None-Match', f'W/{etag}')
+        conn.endheaders()
+        repeated = conn.getresponse()
+        assert repeated.status == 304
+        assert repeated.read() == b''
+
         conn.request('GET', '/status', headers={'If-None-Match': '*'})
         status = conn.getresponse()
         assert status.status == 200
