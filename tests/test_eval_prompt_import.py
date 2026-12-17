@@ -22,11 +22,16 @@ def test_malformed_prompt_set_fails_before_any_prompt_runs(tmp_path):
         load_prompts(path)
 
 
-def test_missing_prompt_table_is_a_clear_error(tmp_path):
+@pytest.mark.parametrize("content", ["[other]\nx = 1\n", "prompt = []\n"])
+def test_missing_prompt_table_is_a_clear_error(tmp_path, content):
     path = tmp_path / "prompts.toml"
-    path.write_text('[other]\nx = 1\n')
+    path.write_text(content)
     with pytest.raises(ValueError, match=r"\[\[prompt\]\]"):
         load_prompts(path)
+
+
+def test_explicit_empty_selection_does_not_load_defaults():
+    assert run_eval(RulesPlanner, prompts=[]).results == []
 
 
 def test_shipped_prompt_set_still_loads():

@@ -45,7 +45,7 @@ def _validate_prompts(prompts: Any) -> list[dict[str, Any]]:
 def load_prompts(path: str | Path = PROMPTS) -> list[dict[str, Any]]:
     with open(path, "rb") as f:
         data = tomllib.load(f)
-    if "prompt" not in data:
+    if "prompt" not in data or data["prompt"] == []:
         raise ValueError(f"{path}: no [[prompt]] entries")
     return _validate_prompts(data["prompt"])
 
