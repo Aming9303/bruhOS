@@ -110,8 +110,13 @@ class SinkDispatcher:
                 except BaseException as e:  # a failing sink must never take down the runtime;
                     # signals land on the main thread, so a BaseException (e.g. a sink
                     # calling sys.exit()) here is sink failure, not process shutdown
-                    log.warning("sink %s failed for %s: %s", s.name, ep.episode_id, e)
-                    self.receipts.append((ep.episode_id, s.name, f"error: {e}"))
+                    # Third-party exceptions can fail even while rendering their message.
+                    try:
+                        message = str(e)
+                    except BaseException:
+                        message = type(e).__name__
+                    log.warning("sink %s failed for %s: %s", s.name, ep.episode_id, message)
+                    self.receipts.append((ep.episode_id, s.name, f"error: {message}"))
             self._q.task_done()
 
     def flush(self, timeout: float | None = None) -> bool:

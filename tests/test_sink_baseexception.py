@@ -12,17 +12,27 @@ reporting success. In a worker thread these are not process signals
 code's own comment says a failing sink must never take down the runtime.
 """
 
+import pytest
+
 from bruhos.brain.adapters.rules import RulesPlanner
 from bruhos.runtime import Runtime
 from bruhos.sim.kinematic import SimBody
 from bruhos.trace import Sink, SinkDispatcher
 
 
+class _BrokenMessage(Exception):
+    def __str__(self):
+        raise ValueError("cannot format message")
+
+
 class _ExitSink(Sink):
     name = "exit"
 
+    def __init__(self, error_type):
+        self.error_type = error_type
+
     def emit(self, ep):
-        raise SystemExit("sink blew up")
+        raise self.error_type("sink blew up")
 
 
 class _RecordingSink(Sink):
@@ -36,9 +46,13 @@ class _RecordingSink(Sink):
         return {"ok": True}
 
 
-def test_sink_raising_systemexit_does_not_kill_worker_or_lose_traces():
+@pytest.mark.parametrize("error_type, message", [
+    (SystemExit, "sink blew up"),
+    (_BrokenMessage, "_BrokenMessage"),
+])
+def test_sink_error_does_not_kill_worker_or_lose_traces(error_type, message):
     good = _RecordingSink()
-    dispatcher = SinkDispatcher([_ExitSink(), good])
+    dispatcher = SinkDispatcher([_ExitSink(error_type), good])
     ep1 = Runtime(SimBody(), RulesPlanner(), dispatcher).run("Wave hello.")
     ep2 = Runtime(SimBody(), RulesPlanner(), dispatcher).run("Wave hello.")
     assert ep1.success and ep2.success
@@ -48,5 +62,6 @@ def test_sink_raising_systemexit_does_not_kill_worker_or_lose_traces():
     # The failing sink is reported as an error receipt, not silently dropped.
     errors = [r for r in dispatcher.receipts if r[1] == "exit"]
     assert len(errors) == 2
-    assert all(str(r[2]).startswith("error:") for r in errors)
+    assert all(r[2] == f"error: {message}" for r in errors)
     assert dispatcher._t.is_alive()
+    dispatcher.close()
