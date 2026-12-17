@@ -46,6 +46,19 @@ def test_shipped_configs_are_english(cfg):
     assert speech["language"] == "en"
 
 
+@pytest.mark.parametrize("kind", ["event", "holding", "near", "facing"])
+def test_blank_expectation_argument_is_not_a_failed_check(kind):
+    from bruhos.eval.runner import check
+    from bruhos.schemas import Episode
+    from bruhos.sim.kinematic import World
+
+    ep = Episode("e1", "Wave hello.", "rules", "sim", 0.0, success=True)
+    world = World.tabletop()
+    with pytest.raises(ValueError, match="needs an argument"):
+        check(f"{kind}: \t ", ep, world)
+    assert not check(f"{kind}:missing object", ep, world)
+
+
 def test_check_rejects_malformed_expectations():
     # "success:wave" used to pass on success alone (the ":wave" was ignored),
     # so a typo'd expectation could pass a prompt it never actually asserted.
