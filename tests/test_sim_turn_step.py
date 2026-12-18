@@ -1,9 +1,21 @@
 """The simulator must rotate by the turn step that skill logic reads."""
 
+import pytest
+
 from bruhos.schemas import Status
 from bruhos.skills import SkillContext, run_skill
 from bruhos.sim.kinematic import SimBody, World, WorldObject
 from bruhos.schemas import SkillCall
+
+
+@pytest.mark.parametrize("action", ["turn_left", "turn_right"])
+@pytest.mark.parametrize("step", [float("nan"), float("inf"), -float("inf"), 0, -15])
+def test_invalid_turn_preserves_heading(action, step):
+    body = SimBody()
+    body.world.heading_deg = 42.0
+    body.turn_step_deg = step
+    assert body.act(action) is False
+    assert body.world.heading_deg == 42.0
 
 
 def test_turn_primitive_uses_the_configured_step():

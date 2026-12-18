@@ -107,6 +107,10 @@ class SimBody(Body):
             return False
         if w.fallen and primitive not in {"stand_up_front", "stand_up_back"}:
             return False
+        if primitive in {"turn_left", "turn_right"} and (
+            not math.isfinite(self.turn_step_deg) or self.turn_step_deg <= 0
+        ):
+            return False
         if primitive in LOCOMOTION:
             self.n_locomotion += 1
             if self.n_locomotion in self.falls_at or self.rng.random() < self.fall_prob:
