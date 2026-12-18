@@ -6,6 +6,13 @@ def _body(*objects, line_m=0.0):
     return SimBody(World(objects=list(objects), line_m=line_m))
 
 
+def test_exact_contact_allows_approach_but_not_penetration():
+    body = _body(WorldObject("box", None, 0.09, 0.0))
+    assert body.act("forward")
+    assert not body.act("forward")
+    assert body.world.x == 0.05
+
+
 def test_forward_stops_at_box_instead_of_walking_through_it():
     body = _body(WorldObject("box", None, 0.12, 0.0), line_m=1.0)
     assert body.act("forward")          # 0.00 -> 0.05, still clear of the box

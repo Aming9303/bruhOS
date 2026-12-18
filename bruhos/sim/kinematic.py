@@ -147,7 +147,8 @@ class SimBody(Body):
             t = max(0.0, min(1.0, ((o.x - w.x) * (nx - w.x) + (o.y - w.y) * (ny - w.y))
                              / FORWARD_M ** 2))
             cx, cy = w.x + t * (nx - w.x), w.y + t * (ny - w.y)
-            if math.hypot(o.x - cx, o.y - cy) < COLLISION_RADIUS_M:
+            # Exact contact is not penetration (0.09 - 0.05 rounds below 0.04).
+            if math.hypot(o.x - cx, o.y - cy) < COLLISION_RADIUS_M - 1e-12:
                 return False
         w.x, w.y = nx, ny
         w.line_m = max(0.0, w.line_m - FORWARD_M)
