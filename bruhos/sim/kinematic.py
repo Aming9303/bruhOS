@@ -92,7 +92,8 @@ class SimBody(Body):
             if o.in_box or o is w.holding or w.fallen:
                 continue
             dist, bearing = w.relative(o)
-            if dist <= RANGE_M and abs(bearing) <= FOV_DEG:
+            # Angle wrapping can put an exact camera edge a few ulps outside the frame.
+            if dist <= RANGE_M and abs(bearing) <= FOV_DEG + 1e-12:
                 objs.append(Detection(o.label, o.color, round(bearing, 2), round(dist, 3)))
         imu = Imu(pitch_deg=(80.0 if w.fell_forward else -80.0) if w.fallen else 0.0,
                   fallen=w.fallen, fell_forward=w.fell_forward if w.fallen else None)

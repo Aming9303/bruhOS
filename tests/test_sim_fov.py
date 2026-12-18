@@ -7,10 +7,18 @@ import pytest
 from bruhos.sim.kinematic import SimBody, World, WorldObject
 
 
-def _visible_at(bearing_deg: float) -> bool:
-    rad = math.radians(bearing_deg)
+def _visible_at(bearing_deg: float, heading_deg: float = 0.0) -> bool:
+    rad = math.radians(heading_deg + bearing_deg)
     obj = WorldObject("block", "red", math.cos(rad), math.sin(rad))
-    return bool(SimBody(World(objects=[obj])).observe().objects)
+    world = World(heading_deg=heading_deg, objects=[obj])
+    return bool(SimBody(world).observe().objects)
+
+
+@pytest.mark.parametrize("edge", [-31.0, 31.0])
+def test_camera_edges_after_rotation(edge):
+    for heading in range(360):
+        assert _visible_at(edge, heading), heading
+        assert not _visible_at(edge + math.copysign(1e-6, edge), heading), heading
 
 
 @pytest.mark.parametrize("bearing_deg", [0.0, 30.0, 31.0, -31.0])
