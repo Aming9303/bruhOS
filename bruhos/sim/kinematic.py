@@ -58,18 +58,25 @@ class World:
         endless or silently absent. ``SimBody`` re-validates because eval worlds
         are mutated with ``setattr`` after construction.
         """
+        def finite_number(value: object) -> bool:
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                return False
+            try:
+                return math.isfinite(value)
+            except OverflowError:
+                # Integer coordinates from JSON can exceed the simulator's float range.
+                return False
+
         for name in ("x", "y", "heading_deg", "line_m"):
             value = getattr(self, name)
-            if isinstance(value, bool) or not isinstance(value, (int, float)) \
-                    or not math.isfinite(value):
+            if not finite_number(value):
                 raise ValueError(f"world {name} must be a finite number, got {value!r}")
         if self.line_m < 0:
             raise ValueError(f"world line_m must be >= 0, got {self.line_m!r}")
         for o in self.objects:
             for name in ("x", "y"):
                 value = getattr(o, name)
-                if isinstance(value, bool) or not isinstance(value, (int, float)) \
-                        or not math.isfinite(value):
+                if not finite_number(value):
                     raise ValueError(
                         f"object {o.name} {name} must be a finite number, got {value!r}")
 

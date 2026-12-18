@@ -26,6 +26,15 @@ def test_world_rejects_non_finite_or_negative_geometry(kwargs):
         World(**kwargs)
 
 
+@pytest.mark.parametrize("kwargs", [
+    {"heading_deg": 10**400},
+    {"objects": [WorldObject("block", "red", 0, -(10**400))]},
+])
+def test_world_rejects_coordinates_outside_float_range(kwargs):
+    with pytest.raises(ValueError, match="finite number"):
+        World(**kwargs)
+
+
 def test_world_rejects_non_finite_object_position():
     with pytest.raises(ValueError):
         World(objects=[WorldObject("block", "red", math.nan, 0.0)])
