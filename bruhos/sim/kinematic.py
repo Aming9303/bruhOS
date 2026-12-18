@@ -121,7 +121,8 @@ class SimBody(Body):
                     w.holding.x, w.holding.y = w.x, w.y
                     w.holding = None
                 return True
-        return getattr(self, f"_p_{primitive}")()
+        # Use the validated string value, not an Enum's display name.
+        return getattr(self, "_p_" + primitive)()
 
     def halt(self) -> None:
         self._halted.set()
