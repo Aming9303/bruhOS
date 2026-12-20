@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import random
 import threading
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 
 from bruhos.body.base import Body
@@ -80,7 +80,8 @@ class SimBody(Body):
         self.fall_prob = fall_prob
         self.falls_at: set[int] = set()
         if falls_at is not None:
-            if isinstance(falls_at, (str, bytes)) or not isinstance(falls_at, Iterable):
+            # Binary data and mapping keys can look like valid steps by accident.
+            if isinstance(falls_at, (str, bytes, bytearray, Mapping)) or not isinstance(falls_at, Iterable):
                 raise TypeError("falls_at must be an iterable of positive integers")
             # Validate before deduplication: 1, True and 1.0 compare equal.
             for step in falls_at:

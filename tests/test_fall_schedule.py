@@ -3,7 +3,7 @@ import pytest
 from bruhos.sim.kinematic import SimBody
 
 
-@pytest.mark.parametrize("schedule", [0, False, 3, "", b""])
+@pytest.mark.parametrize("schedule", [0, False, 3, "", b"", bytearray([1]), {2: "ignored"}])
 def test_invalid_schedule_container(schedule):
     with pytest.raises(TypeError, match="falls_at"):
         SimBody(falls_at=schedule)
